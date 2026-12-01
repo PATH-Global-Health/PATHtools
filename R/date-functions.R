@@ -62,6 +62,7 @@ month_to_cmc<- function(date) {
 
 #' Convert Century-Month Code date to standard format
 #'
+#' @importFrom dplyr %>%
 #' @param cmc A Century-Month Code formated date
 #'
 #' @return A date in standard format

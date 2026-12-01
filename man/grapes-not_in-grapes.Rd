@@ -6,6 +6,11 @@
 \usage{
 x \%not_in\% table
 }
+\arguments{
+\item{x}{Vector of values to check.}
+
+\item{table}{Vector of values to match against.}
+}
 \description{
 Negate wrapper for NOT IN
 }

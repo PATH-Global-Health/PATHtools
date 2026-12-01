@@ -1,97 +1,83 @@
-
-# Get friction surface
 #' Download friction surface from Malaria Atlas Project
 #'
-#' @param shp Area of interest, can be sf of SpatialPolygonDataFrame object, or character string for specific country (will use malariaAtlas shapefile).
-#' @param extent 2x2 matrix specifying the spatial extent within which raster data is desired, as returned by sp::bbox() - the first column has the minimum, the second the maximum values; rows 1 & 2 represent the x & y dimensions respectively (matrix(c("xmin", "ymin","xmax", "ymax"), nrow = 2, ncol = 2, dimnames = list(c("x", "y"), c("min", "max")))) (use either shp OR extent; if neither is specified global raster is returned).
+#' @param shp Area of interest: an sf or legacy Spatial polygon object, or a
+#'   country name passed to malariaAtlas. Transformed to WGS84 before download.
+#' @param extent Numeric 2 by 2 matrix: x and y rows, minimum and maximum columns,
+#'   in WGS84 longitude/latitude. Use either shp or extent.
 #' @param transport_type Either "walking" (default) or "motorized".
-#' @param export TRUE/FALSE Should output be saved?
-#' @param output_dir String to output folder location.
-#'
-#' @importFrom sf as_Spatial
-#' @importFrom malariaAtlas getShp getRaster
-#' @importFrom raster writeRaster
-#'
+#' @param export TRUE/FALSE: save the output raster?
+#' @param output_dir Output file path (not a directory), when export is TRUE.
+#' @return A RasterLayer, preserving the historical return class. Requires the
+#'   optional malariaAtlas package (>= 1.6.0). Downloads the nominal 2019 surface.
 #' @export
-#'
-get_friction_surface <- function(
-  shp = NULL,
-  extent = NULL,
-  transport_type = "walking",
-  export = FALSE,
-  output_dir = "."
-) {
-
-
-  # Get layer name input
-  if (!transport_type %in% c("walking", "motorized")) stop('transport_type must be either "walking" or "motorized".')
-
-  if (transport_type == "walking") {
-    rstr <- "Global friction surface enumerating land-based travel walking-only speed without access to motorized transport for a nominal year 2019"
+get_friction_surface <- function(shp = NULL, extent = NULL,
+                                 transport_type = "walking", export = FALSE,
+                                 output_dir = ".") {
+  if (length(transport_type) != 1L ||
+      !transport_type %in% c("walking", "motorized")) {
+    stop('transport_type must be either "walking" or "motorized".')
   }
-
-  if (transport_type == "motorized") {
-    rstr <- " Global friction surface enumerating land-based travel speed with access to motorized transport for a nominal year 2019"
+  if (!is.null(shp) && !is.null(extent)) stop("Use either shp or extent.")
+  if (!is.null(extent) && (!is.matrix(extent) ||
+      !identical(dim(extent), c(2L, 2L)) || !is.numeric(extent) ||
+      any(!is.finite(extent)) || any(extent[, 1] >= extent[, 2]))) {
+    stop("extent must be a numeric 2 by 2 matrix of WGS84 bounds.")
   }
-
-  # Classify shapefile
-  ## Convert sf object to sf
-  if ("sf" %in% class(shp)) {
-    shp <- sf::as_Spatial(shp)
+  if (!requireNamespace("malariaAtlas", quietly = TRUE) ||
+      utils::packageVersion("malariaAtlas") < "1.6.0") {
+    stop("Install malariaAtlas (>= 1.6.0) to download friction surfaces.")
   }
-
-  ## If text, download shapefile
   if (is.character(shp)) {
-    suppressMessages(shp <- malariaAtlas::getShp(
-      country = shp,
-      admin_level = "admin0"
-    ))
+    shp <- malariaAtlas::getShp(country = shp, admin_level = "admin0")
   }
-
-  # Pull surface from MAP
-  friction_surface <- malariaAtlas::getRaster(
-    surface = rstr,
-    shp = shp,
-    extent = extent
+  if (!is.null(shp)) shp <- sf::st_transform(sf::st_as_sf(shp), 4326)
+  dataset <- if (transport_type == "walking") {
+    "Explorer__2020_walking_only_friction_surface"
+  } else {
+    "Explorer__2020_motorized_friction_surface"
+  }
+  friction <- malariaAtlas::getRaster(
+    dataset_id = dataset, shp = shp, extent = extent
   )
-
-  # Export if path provided
-  if (export) raster::writeRaster(friction_surface, output_dir)
-
-  return(friction_surface)
+  if (!inherits(friction, "SpatRaster")) friction <- terra::rast(friction)
+  if (export) terra::writeRaster(friction, output_dir, overwrite = FALSE)
+  raster::raster(friction)
 }
-
 
 #' Create travel time surface(s)
 #'
-#' @param friction_surface A raster containing the travel cost per pixel.
-#' @param points A dataframe containing fields for LABEL, X, and Y for point-level features.
-#' @param extent_file A raster or shapefile used to define extent of points and friction surface.
-#' @param id_col A character string corresponding to the column in points dataframe for LABEL field.
-#' @param x_col A character string corresponding to the column in points dataframe for x coordinate field.
-#' @param y_col A character string corresponding to the column in points dataframe for y coordinate field.
-#' @param output_dir A character string for output directory (rasters and intermediate outputs).
-#' @param clip_flag TRUE/FALSE: Should the friction surface extent be clipped?
-#' @param transition_matrix_exists_flag TRUE/FALSE: Has the already been constructed, must be in output_dir.
-#' @param save_transition_matrix TRUE/FALSE: Save transition matrix object? Useful for large areas.
-#' @param individual_surfaces TRUE/FALSE: Should individual travel surface be created for each point?
-#' @param parallel TRUE/FALSE: Should individual surfaces be created using parallel processing?
-#' @param cores an integer defining the number of CPU cores used for parallel processing
-#' @param check_existing TRUE/FALSE: Should rasters with LABEL in the output_dir be ignored?
-#' @param overwrite TRUE/FALSE: Should rasters in output_dir be overwritten?
-#'
-#' @importFrom raster raster extent projectRaster crop writeRaster
-#' @importFrom sp proj4string
-#' @importFrom gdistance transition geoCorrection accCost
-#' @importFrom parallel detectCores
-#' @importFrom foreach foreach %dopar%
-#' @importFrom doSNOW registerDoSNOW
-#' @importFrom snow makeSOCKcluster stopCluster
-#' @importFrom fs path
-#'
+#' @param friction_surface Single-layer SpatRaster, RasterLayer, or raster file.
+#'   Costs must be positive time per meter (MAP friction is minutes per meter).
+#'   NA cells are barriers. Projected inputs are resampled to WGS84 using bilinear
+#'   interpolation; WGS84 grids retain their alignment and values.
+#' @param points Data frame or CSV file with coordinates in WGS84 longitude/latitude.
+#' @param extent_file Raster, sf/Spatial polygon, or vector/raster file defining
+#'   the crop extent. NA (default) uses the full friction surface.
+#' @param id_col Column containing unique identifiers for individual surfaces.
+#' @param x_col Column containing longitude (exact name).
+#' @param y_col Column containing latitude (exact name).
+#' @param output_dir Output directory; NA returns a combined surface in memory.
+#'   Required for individual surfaces or transition matrix files.
+#' @param clip_flag Use the exact polygon bounding box if TRUE. Otherwise expand
+#'   x bounds by 0.5 percent and y bounds by 1 percent of their absolute values,
+#'   preserving the historical padding. Cropping does not mask to the polygon.
+#' @param transition_matrix_exists_flag Read HF.T.GC.rds from output_dir. Its grid
+#'   must match the cropped friction. Only reuse with unchanged friction values.
+#' @param save_transition_matrix Save HF.T.rds and HF.T.GC.rds in output_dir.
+#' @param individual_surfaces Write one TIFF per point instead of a combined raster.
+#' @param parallel Use parallel workers for individual surfaces?
+#' @param cores Number of parallel workers.
+#' @param check_existing Skip existing individual TIFFs (takes precedence over
+#'   overwrite). Existing combined output is read and returned when TRUE.
+#' @param overwrite Allow replacement of this call's output files only.
+#' @return A RasterLayer for a combined surface, or invisibly NULL for individual
+#'   surfaces written to disk. Travel times use the time unit of the friction
+#'   input (minutes for MAP). Unreachable cells are Inf; source cells are zero.
+#' @details Retains gdistance's eight-neighbor reciprocal-mean transition,
+#'   geoCorrection(type = "c", multpl = FALSE, scl = FALSE), and accCost algorithm.
+#'   RasterLayer conversion occurs only at the gdistance/return boundary.
+#' @importFrom foreach %dopar%
 #' @export
-#'
-
 create_travel_surface <- function(
   friction_surface,
   points,
@@ -109,233 +95,125 @@ create_travel_surface <- function(
   check_existing = FALSE,
   overwrite = FALSE
 ) {
-  std_projection <- "+proj=longlat +datum=WGS84 +no_defs +ellps=WGS84 +towgs84=0,0,0"
+  friction <- if (inherits(friction_surface, "SpatRaster")) friction_surface else terra::rast(friction_surface)
+  if (terra::nlyr(friction) != 1L) stop("friction_surface must have one layer.")
+  if (!nzchar(terra::crs(friction))) stop("friction_surface must have a CRS.")
+  if (!isTRUE(sf::st_crs(terra::crs(friction)) == sf::st_crs(4326))) {
+    friction <- terra::project(friction, "EPSG:4326", method = "bilinear")
+  }
 
-  # Creating extent for the accessibility surfaces ----------
-  ## we will use either a raster or a polygon to define the required extent for
-  ## the new rasters
-
-  if (grepl("shp", extent_file)) {
-    message("Loading shapefile")
-    poly <- rgdal::readOGR(
-      dsn = extent_file,
-      layer = gsub(".*/(.*).shp", "\\1", extent_file)
-    )
-
-    # need to make sure our polygon has the right projection
-    if (sp::proj4string(poly) != std_projection) {
-      message("Reprojecting shapefile")
-      poly <- sp::spTransform(poly, sp::CRS(std_projection))
+  if (!(length(extent_file) == 1L && is.atomic(extent_file) && is.na(extent_file))) {
+    if (is.character(extent_file)) {
+      if (!file.exists(extent_file)) stop("extent_file does not exist.")
+      # GDAL identifies formats; do not infer them from substrings in the path.
+      vector <- tryCatch(sf::st_read(extent_file, quiet = TRUE),
+                         error = function(e) NULL)
+      extent_file <- if (is.null(vector)) terra::rast(extent_file) else vector
     }
-
-    ## if your general_shapefile path is directly to a known extent, you don't
-    ## need to calculate a new extent
-    if (clip_flag == TRUE) {
-      new_extent <- as(raster::extent(extent_matrix), "SpatialPolygons")
+    if (inherits(extent_file, c("sf", "sfc", "Spatial"))) {
+      poly <- sf::st_transform(sf::st_as_sf(extent_file), 4326)
+      bounds <- sf::st_bbox(poly)
+      if (!clip_flag) {
+        bounds <- bounds + c(-1, -1, 1, 1) * abs(bounds) * c(.005, .01, .005, .01)
+      }
+      crop_extent <- terra::ext(unname(bounds[c(1, 3, 2, 4)]))
     } else {
-      ## calculates some boundary around the polygon of interest
-      extent_matrix <- as.matrix(extent(poly))
-      extent_matrix_signs <- extent_matrix / abs(extent_matrix)
-      extent_matrix_multiplier <- as.data.frame(extent_matrix_signs) %>%
-        dplyr::mutate(
-          xmin = dplyr::case_when(
-            min[1] > 0 ~ 0.995,
-            min[1] < 0 ~ 1.005
-          ),
-          xmax = dplyr::case_when(
-            max[1] > 0 ~ 1.005,
-            max[1] < 0 ~ 0.995
-          ),
-          ymin = dplyr::case_when(
-            min[2] > 0 ~ 0.99,
-            min[2] < 0 ~ 1.01
-          ),
-          ymax = dplyr::case_when(
-            max[2] > 0 ~ 1.01,
-            max[2] < 0 ~ 0.99
-          )
-        ) %>%
-        dplyr::slice(1) %>%
-        dplyr::select(xmin, ymin, xmax, ymax)
-
-      ### this defines the boundary, need to be careful with this
-      extent_matrix <- extent_matrix * as.numeric(extent_matrix_multiplier)
-      new_extent <- as(raster::extent(extent_matrix), "SpatialPolygons")
+      template <- if (inherits(extent_file, "SpatRaster")) extent_file else terra::rast(extent_file)
+      if (!nzchar(terra::crs(template))) stop("extent_file must have a CRS.")
+      if (!isTRUE(sf::st_crs(terra::crs(template)) == sf::st_crs(4326))) {
+        template <- terra::project(template, "EPSG:4326")
+      }
+      crop_extent <- terra::ext(template)
     }
-
-    sp::proj4string(new_extent) <- sp::proj4string(poly)
-  } else if ("RasterLayer" %in% class(extent_file)) {
-    raster <- extent_file
-    if (sp::proj4string(raster) != std_projection) {
-      message("Reprojecting raster")
-      raster <- raster::projectRaster(raster, crs = std_projection)
-    }
-
-    new_extent <- as(raster::extent(raster), "SpatialPolygons")
-    sp::proj4string(new_extent) <- sp::proj4string(raster)
-  } else if (grepl("tif", extent_file)) {
-    message("Loading raster")
-
-    ## load in the raster and ensure it has the right projection
-    raster <- raster::raster(extent_file)
-    if (sp::proj4string(raster) != std_projection) {
-      message("Reprojecting raster")
-      raster <- raster::projectRaster(raster, crs = std_projection)
-    }
-
-    new_extent <- as(raster::extent(raster), "SpatialPolygons")
-    sp::proj4string(new_extent) <- sp::proj4string(raster)
-  } else {
-    stop("File must be a shapefile or raster")
+    friction <- terra::crop(friction, crop_extent, snap = "near")
   }
-
-
-  # Defining the spatial template and creating new transition matrices ----
-  if (class(friction_surface) == "character") {
-    friction <- raster::raster(friction_surface)
-  } else {
-    friction <- friction_surface
+  costs <- terra::values(friction, mat = FALSE)
+  if (!any(is.finite(costs)) || any(!is.na(costs) & (!is.finite(costs) | costs <= 0))) {
+    stop("Friction must contain positive finite costs or NA barriers.")
   }
+  # gdistance requires RasterLayer; keep the legacy graph algorithm unchanged.
+  fs1 <- raster::raster(friction)
+  if (is.character(points)) points <- utils::read.csv(points)
+  points <- as.data.frame(points)
+  if (!all(c(x_col, y_col) %in% names(points)) || !nrow(points)) {
+    stop("points must contain rows and the named coordinate columns.")
+  }
+  xy <- as.matrix(points[, c(x_col, y_col), drop = FALSE])
+  if (!is.numeric(xy) || any(!is.finite(xy))) stop("Coordinates must be finite numbers.")
+  cells <- terra::cellFromXY(friction, xy)
+  if (anyNA(cells) || anyNA(costs[cells])) stop("Points must lie on non-NA friction cells.")
+  rm(costs)
+  write_output <- length(output_dir) == 1L && !is.na(output_dir)
+  if ((individual_surfaces || save_transition_matrix || transition_matrix_exists_flag) &&
+      !write_output) stop("output_dir is required for files.")
+  if (write_output && !dir.exists(output_dir)) stop("output_dir must be an existing directory.")
 
-  fs1 <- raster::crop(friction, new_extent)
-
-  # Apply geocorrections ----
-  # if the geo-corrected graph has already been made, loading it in saves time.
-  # Uses the same T.GC.filename as specified using the T.GC.filename variable.
-  # Else, make the graph and the geo-corrected version of the graph
-
+  if (individual_surfaces) {
+    if (length(id_col) != 1L || is.na(id_col) || !id_col %in% names(points)) {
+      stop("id_col must name the identifier column.")
+    }
+    ids <- as.character(points[[id_col]])
+    if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids) ||
+        any(grepl("[/\\\\]", ids)) || any(ids %in% c(".", ".."))) {
+      stop("points must have unique, nonempty identifiers without path separators.")
+    }
+    filenames <- file.path(output_dir, paste0(ids, ".tif"))
+  } else {
+    filenames <- if (write_output) file.path(output_dir, "HF_accessibility.tif") else character()
+  }
+  existing <- file.exists(filenames)
+  if (check_existing && !individual_surfaces && any(existing)) {
+    return(raster::raster(filenames))
+  }
+  if (!overwrite && !check_existing && any(existing)) stop("Output exists; set overwrite = TRUE.")
+  indices <- if (individual_surfaces) which(!(check_existing & existing)) else seq_len(nrow(points))
+  if (!length(indices)) return(invisible(NULL))
+  cache_files <- file.path(output_dir, c("HF.T.rds", "HF.T.GC.rds"))
+  if (save_transition_matrix && !transition_matrix_exists_flag &&
+      !overwrite && any(file.exists(cache_files))) stop("Transition files exist; set overwrite = TRUE.")
   if (transition_matrix_exists_flag) {
-    # Read in the transition matrix object if it has been pre-computed
-    message("Reading in transition matrix")
-    T.GC <- readRDS(fs::path(output_dir, "HF.T.GC.rds"))
+    T.GC <- readRDS(cache_files[2])
+    if (!inherits(T.GC, "TransitionLayer") ||
+        !raster::compareRaster(fs1, T.GC, stopiffalse = FALSE)) {
+      stop("Cached transition grid does not match the friction surface.")
+    }
   } else {
-    message("Calculating transition matrix")
-
-    T.filename <- fs::path(output_dir, "HF.T.rds")
-    T.GC.filename <- fs::path(output_dir, "HF.T.GC.rds")
-
-    # Make and geocorrect the transition matrix (i.e., the graph)
-    # Making the transition matrix is RAM intensive and can be very slow for large areas
     Tr <- gdistance::transition(fs1, function(x) 1 / mean(x), 8)
+    T.GC <- gdistance::geoCorrection(Tr, type = "c", multpl = FALSE, scl = FALSE)
     if (save_transition_matrix) {
-      saveRDS(Tr, T.filename)
-    }
-    T.GC <- gdistance::geoCorrection(Tr)
-    if (save_transition_matrix) {
-      saveRDS(T.GC, T.GC.filename)
+      saveRDS(Tr, cache_files[1])
+      saveRDS(T.GC, cache_files[2])
     }
   }
-
-  # Calculating the cost surface(s) -----------
-
-  # load the points file
-  if ("character" %in% class(points) == TRUE) {
-    points <- read.csv(file = points)
-  } else {
-    points <- data.frame(points)
-  }
-
-  # For looping through all points, initialize this
-  temp <- dim(points)
-  n.points <- temp[1]
-
-  ## we may be running this script for either:
-  ##        - one overall surface representing time to any HF
-  ##        - time to each individual HF
-
-
+  crs_wkt <- terra::crs(friction)
   if (!individual_surfaces) {
-    message("Creating single accessibility surface.")
-
-    # creating only one file
-    output.filename <- fs::path(output_dir, "HF_accessibility.tif")
-
-    # Convert the points into a matrix
-    xy.data.frame <- data.frame()
-    xy.data.frame[1:n.points, 1] <- points[, grep(x_col, names(points))]
-    xy.data.frame[1:n.points, 2] <- points[, grep(y_col, names(points))]
-    xy.matrix <- as.matrix(xy.data.frame)
-
-    # Run the accumulated cost algoritm to make the final output map
-    temp.raster <- gdistance::accCost(T.GC, xy.matrix)
-    # plot(temp.raster)
-    # Write the resulting raster
-    if (!is.na(output_dir)) {
-      raster::writeRaster(temp.raster, output.filename, overwrite = FALSE)
+    result <- gdistance::accCost(T.GC, xy)
+    raster::crs(result) <- crs_wkt
+    if (write_output) terra::writeRaster(terra::rast(result), filenames, overwrite = overwrite,
+                                        datatype = "FLT8S")
+    return(result)
+  }
+  if (parallel) {
+    if (length(cores) != 1L || !is.finite(cores) || cores < 1 || cores != as.integer(cores)) {
+      stop("cores must be a positive integer.")
     }
-    return(temp.raster)
-  } else if (individual_surfaces) {
-    # looping over all of the points and calculating the time from all pixels
-    # to that point
-    HF_list <- unique(points[, which(names(points) %in% c(id_col))]) # get a vector of the HF_ids
-
-    if (n.points != length(HF_list)) {
-      stop("Error: the points do not have unique identifiers")
+    cl <- snow::makeSOCKcluster(cores)
+    on.exit({snow::stopCluster(cl); foreach::registerDoSEQ()}, add = TRUE)
+    doSNOW::registerDoSNOW(cl)
+    foreach::foreach(i = indices, .packages = c("gdistance", "terra")) %dopar% {
+      result <- gdistance::accCost(T.GC, xy[i, ])
+      raster::crs(result) <- crs_wkt
+      terra::writeRaster(terra::rast(result), filenames[i], overwrite = overwrite,
+                         datatype = "FLT8S")
+      NULL
     }
-
-    # Write distance rasters in parallel
-    if (parallel == TRUE) {
-      message("Setting up parallel processing on ", cores, " cores.")
-
-      # Check for previous versions and overwrite
-      if (overwrite == TRUE) {
-        fn <- list.files(output_dir, pattern = "*.tif$", full.names = TRUE)
-        if (length(fn) == 0) {
-          cat("No files to remove")
-        } else {
-          cat("Overwriting", length(fn), "files (in 5 seconds). \n")
-          Sys.sleep(5)
-          cat("Goodbye! \n")
-          file.remove(fn)
-        }
-      }
-
-      cl <- snow::makeSOCKcluster(cores)
-      doSNOW::registerDoSNOW(cl)
-
-      message("Creating accessibility surfaces.")
-
-      mypb <- txtProgressBar(
-        min = 0,
-        max = n.points,
-        initial = 0,
-        width = 80,
-        style = 3
-      )
-      progress <- function(n) setTxtProgressBar(mypb, n)
-      opts <- list(progress = progress)
-
-      foreach::foreach(
-        i = 1:n.points,
-        .packages = c("gdistance", "raster"),
-        .options.snow = opts
-      ) %dopar% {
-        output.filename <- fs::path(output_dir, paste0(HF_list[i], ".tif"))
-
-        HF.coords <- c(points[i, x_col], points[i, y_col])
-        HF.raster <- gdistance::accCost(T.GC, HF.coords)
-
-        raster::writeRaster(HF.raster, output.filename, overwrite = TRUE)
-        gc()
-      }
-
-      close(mypb)
-      snow::stopCluster(cl)
-    } else {
-      message("Creating accessibility surfaces")
-      mypb <- txtProgressBar(min = 0, max = n.points, initial = 0, width = 80, style = 3)
-
-      for (i in 1:n.points) {
-        output.filename <- fs::path(output_dir, paste0(HF_list[i], ".tif"))
-
-        HF.coords <- c(points[i, x_col], points[i, y_col])
-        HF.raster <- gdistance::accCost(T.GC, HF.coords)
-
-        raster::writeRaster(HF.raster, output.filename, overwrite = TRUE)
-
-        setTxtProgressBar(mypb, i, label = i)
-      }
-      close(mypb)
+  } else {
+    for (i in indices) {
+      result <- gdistance::accCost(T.GC, xy[i, ])
+      raster::crs(result) <- crs_wkt
+      terra::writeRaster(terra::rast(result), filenames[i], overwrite = overwrite,
+                         datatype = "FLT8S")
     }
   }
+  invisible(NULL)
 }
