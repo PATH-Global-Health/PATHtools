@@ -35,6 +35,27 @@ plot(shp)
 load_shapefile(country = "Nigeria", admin_level = 1, download = TRUE)
 ```
 
+### Daily rainfall
+
+`daily_rainfall()` defaults to final CHIRPS v3 at 0.05-degree resolution.
+The default `rnl` product uses ERA5 to distribute pentadal totals among days;
+`sat` uses IMERG. Both support 2022–2024; `rnl` starts in 1981 and `sat` in 1998.
+Values are daily precipitation totals in millimeters.
+
+``` r
+dates <- c("2022-01-01", "2022-01-31")
+rain <- daily_rainfall(dates, shp)                       # CHIRPS v3 rnl
+rain_sat <- daily_rainfall(dates, shp, daily_method = "sat")
+rain_v2 <- daily_rainfall(dates, shp, version = "2")     # CHIRPS v2
+```
+
+Cropping, polygon summaries, population weighting, long-format tables, and
+`output_raster = TRUE` remain available. Version 3 changes the underlying rainfall
+estimates, so use one version consistently throughout an analysis. The v3 daily
+TIFFs are not cloud-optimized and may require more remote reading than v2 COGs.
+See the [CHIRPS v3 documentation](https://www.chc.ucsb.edu/data/chirps3) and
+[daily product notes](https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/readme.txt).
+
 ## Contributing
 
 ### Requesting features

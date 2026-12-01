@@ -12,6 +12,10 @@
 #'   download the public WorldPop 2020 1 km mosaic once (about 870 MB) and cache
 #'   it in tools::R_user_dir("PATHtools", "cache"). An explicit raster avoids
 #'   that download and lets callers select the population product/year.
+#' @param version CHIRPS version, either "3" (default) or "2".
+#' @param daily_method Daily disaggregation method for version 3: "rnl" (default,
+#'   ERA5-based, available from 1981) or "sat" (IMERG-based, available from 1998).
+#'   Ignored for version 2.
 #'
 #' @importFrom dplyr bind_cols contains mutate
 #' @importFrom sf st_drop_geometry
@@ -20,40 +24,36 @@
 #' @importFrom tibble as_tibble
 #' @importFrom tidyr pivot_longer
 #'
-#' @details Named summaries use exact polygon coverage. Population weighting supports
+#' @details
+#' Uses final daily CHIRPS precipitation at 0.05-degree resolution, in mm/day.
+#' Version 3 daily values distribute pentadal rainfall totals among days using
+#' ERA5 (rnl) or IMERG (sat). These methods can produce different daily timing.
+#' Version 3 also changes the underlying rainfall estimates; use `version = "2"`
+#' to reproduce analyses based on version 2. Do not mix versions in a time series.
+#' See <https://www.chc.ucsb.edu/data/chirps3> for product details.
+#'
+#' Named summaries use exact polygon coverage. Population weighting supports
 #'   mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
 #'   receive date-and-summary column names; long output adds a summary column.
 #' @return A tibble containing extracted values along with any columns from 'shapefile'. If output_raster is TRUE then a SpatRaster object is returned.
 #' @export
 #'
-daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean", long = FALSE, verbose = TRUE, pop_weight = FALSE, population_raster = NULL) {
+daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean", long = FALSE, verbose = TRUE, pop_weight = FALSE, population_raster = NULL, version = "3", daily_method = "rnl") {
   # Adapted from 'chirps' package
   # https://github.com/ropensci/chirps/blob/master/R/internal_functions.R
 
+  if (length(dates) != 2L) {
+    stop("'dates' must contain a start and end date.")
+  }
+  dates <- as.Date(dates)
+  if (anyNA(dates) || dates[2] < dates[1]) {
+    stop("'dates' must contain valid dates with the end on or after the start.")
+  }
+  seqdate <- seq.Date(dates[1], dates[2], by = "day")
+  u1 <- .chirps_daily_paths(seqdate, version, daily_method)
+
   # Convert sf shapefile to SpatVector (faster for terra::crop and extract)
   v <- terra::vect(shapefile)
-
-  # Keep options for future customization
-  resolution <- 0.05
-  coverage <- "global"
-  interval <- "daily"
-  format <- "cogs"
-
-  # Create file paths to download based on date sequence
-  seqdate <- seq.Date(as.Date(dates[1]), as.Date(dates[2]), by = "day")
-  years <- format(seqdate, format = "%Y")
-  dates <- gsub("-", "\\.", seqdate)
-  fnames <- file.path(years, paste0("chirps-v2.0.", dates, ".cog"))
-
-  resolution <- gsub("p0.", "p", paste0("p", resolution))
-  u <- file.path(
-    "https://data.chc.ucsb.edu/products/CHIRPS-2.0",
-    paste0(coverage, "_", interval),
-    format,
-    resolution,
-    fnames
-  )
-  u1 <- file.path("/vsicurl", u)
 
   # Download and crop rasters
   message("Downloading files...")
@@ -122,4 +122,24 @@ daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean"
     }
     return(out)
   }
+}
+
+.chirps_daily_paths <- function(dates, version = "3", daily_method = "rnl") {
+  version <- match.arg(as.character(version), c("3", "2"))
+  if (version == "3") {
+    daily_method <- match.arg(daily_method, c("rnl", "sat"))
+  }
+  first_date <- if (version == "3" && daily_method == "sat") "1998-01-01" else "1981-01-01"
+  if (any(dates < as.Date(first_date))) {
+    stop("The selected CHIRPS product is available from ", first_date, ".")
+  }
+  base <- "/vsicurl/https://data.chc.ucsb.edu/products/CHIRPS"
+  years <- format(dates, "%Y")
+  dates <- format(dates, "%Y.%m.%d")
+  if (version == "2") {
+    return(paste0(base, "/v2.0/global_daily/cogs/p05/", years,
+                  "/chirps-v2.0.", dates, ".cog"))
+  }
+  paste0(base, "/v3.0/daily/final/", daily_method, "/", years,
+         "/chirps-v3.0.", daily_method, ".", dates, ".tif")
 }
