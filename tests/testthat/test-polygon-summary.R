@@ -62,7 +62,7 @@ test_that("empty coverage, all NoData, zero weights, and ties retain their meani
   expect_equal(.polygon_summary(r, s, "minority")[[1]], 1)
   custom <- function(values, coverage) data.frame(lapply(values, function(x) sum(x * coverage, na.rm = TRUE)))
   expect_equal(unname(as.matrix(.polygon_summary(f$r, f$s, custom))),
-               unname(as.matrix(exactextractr::exact_extract(f$r, f$s, custom, progress = FALSE))))
+               unname(as.matrix(exactextractr::exact_extract(f$r, f$s, custom, progress = FALSE))), tolerance = 1e-6)
 })
 
 

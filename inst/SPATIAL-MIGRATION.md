@@ -129,7 +129,9 @@ majority, minority, variety, variance, stdev, coefficient_of_variation, frac,
 weighted_sum, weighted_mean, weighted_variance, weighted_stdev and weighted_frac.
 The tests compare these to exactextractr, including partial cells, distinct
 categories across layers, ties, all-NoData/outside polygons, zero/missing weights
-and custom functions. Advanced summaries retain the former float32 coverage
+and custom functions, using tolerance 1e-6 for polygon-engine floating-point
+differences (including a 2.2e-11 absolute difference in a tiny-polygon custom sum).
+Advanced summaries retain the former float32 coverage
 rounding so categorical near-ties resolve the same way. Named statistics ignore missing values; missing population
 weights become zero. Variance is population variance. Mode ties choose the larger
 value; minority ties choose the smaller. Median uses the same weighted type-7
@@ -206,3 +208,51 @@ Package-check metadata fixes from the first stage declare existing lubridate/pip
 usage, document the existing %not_in% arguments, remove an invalid placeholder
 ORCID and declare R >= 4.1.0 to match existing native pipes. No date algorithm is
 rewritten. .Rbuildignore excludes linked-worktree .git pointer files.
+
+
+## Recorded validation (December 1, 2026)
+
+Local validation used R 4.6.0 on macOS arm64. Installed package versions and the
+hard/optional dependency edges are recorded in spatial-dependency-map.csv.
+
+| Check | Native migration | With isolated CHIRPS PR #32 |
+| --- | --- | --- |
+| R CMD INSTALL | PASS | PASS |
+| Installed full test suite | 298 passed, 0 failures, 0 warnings, 2 opt-in network skips | Same |
+| devtools::check / R CMD check --no-manual | 0 errors, 0 warnings, 1 existing NOTE | 0 errors, 0 warnings, 2 existing NOTEs |
+| Roxygen/NAMESPACE/Rd regeneration and checks | PASS | PASS |
+| Full pkgdown build/problem checks | PASS | PASS |
+| PR #32 rainfall fixture/path tests | Not part of this branch | PASS |
+
+An isolated library containing hard dependencies plus testthat, with raster, sp,
+gdistance, exactextractr, rgdal, rgeos, maptools and malariaAtlas absent, passed
+R CMD check with **107 assertions, 0 failures, 0 warnings and 9 optional-reference/
+compatibility/network skips**. Its only NOTE is the existing cmc_to_month NSE
+`year` binding. CI includes a matching native-only job alongside the full
+Linux/Windows/macOS matrix; both network flags are explicitly disabled there.
+
+Combined validation used /tmp/PATHtools-native-chirps, a detached worktree with
+PR #32 commit f91d804e90275789ece3bf389e9b1fd564071787 applied without merging or
+committing it into this branch or main. Aggregation/documentation conflicts were
+resolved only in that checkout: retain the native summaries and category naming,
+keep PR #32's version/daily_method arguments and URL logic, append population_raster
+after those arguments, and regenerate Rd. The existing CHIRPS arguments and the
+.chirps_daily_paths function body/formals were independently compared and preserved.
+Tests passed for the v3 default, rnl/sat selection and explicit v2 paths/results.
+The second combined NOTE is PR #32's NEWS formatting (`No news entries found`).
+Neither PR was merged.
+
+The optional live MAP smoke test passed for both walking and motorized surfaces
+with its 90-second subprocess bound. The public WorldPop endpoint returned HTTP
+200 and advertised the expected 869,715,253-byte TIFF. Its full-download smoke test
+did not complete within the hard 300-second limit. Live verification of the complete
+WorldPop file is deferred at the user's request; no further bulk download is needed
+to complete this migration. Download/cache success, reuse, failed-download cleanup
+and timeout restoration are covered with small local TIFF fixtures. The original
+machine-local optimized raster is unavailable for pixel-by-pixel comparison.
+
+No PDF manual was built because pdflatex is unavailable. Generated Rd usage,
+cross-references and HTML documentation were checked. Existing public argument
+names/order/defaults were compared with the previous migration head and preserved;
+the newly documented arguments are appended. Default return classes deliberately
+change to native SpatRaster, with explicit optional RasterLayer compatibility.
