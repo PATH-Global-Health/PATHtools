@@ -161,6 +161,7 @@ create_travel_surface <- function(
   } else {
     filenames <- if (write_output) file.path(output_dir, "HF_accessibility.tif") else character()
   }
+  if (any(dir.exists(filenames))) stop("Output paths must be files, not directories.")
   existing <- file.exists(filenames)
   if (check_existing && !individual_surfaces && any(existing)) {
     return(raster::raster(filenames))

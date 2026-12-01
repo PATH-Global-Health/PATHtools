@@ -148,3 +148,13 @@ test_that("failed parallel writes stop workers and reset the backend", {
     parallel = TRUE, cores = 2, overwrite = TRUE)), "failed|cannot|Cannot|writ")
   expect_equal(foreach::getDoParWorkers(), 1)
 })
+
+
+test_that("overwrite never replaces directories at output paths", {
+  r <- friction_fixture(); p <- point_fixture(r)
+  dir <- tempfile(); dir.create(dir)
+  target <- file.path(dir, "HF_accessibility.tif")
+  dir.create(target)
+  expect_error(create_travel_surface(r, p, output_dir = dir, overwrite = TRUE), "directories")
+  expect_true(dir.exists(target))
+})

@@ -91,7 +91,8 @@ Coordinate columns now use exact names instead of grep matches. Invalid CRS,
 nonpositive/infinite friction, points outside traversable cells, and unsafe or
 nonunique individual file identifiers fail explicitly. Overwrite applies to both
 combined and individual outputs, serial and parallel. check_existing skips existing
-outputs and wins over overwrite. Only named outputs are replaced: unrelated TIFFs
+outputs and wins over overwrite. Directories at output paths are rejected even
+when overwrite is TRUE. Only named outputs are replaced: unrelated TIFFs
 are never deleted. Existing transition files are also protected unless overwrite
 is requested. Cached graph geometry is validated, but callers must still ensure
 the underlying friction VALUES are unchanged; no checksum is added to old RDS
@@ -126,3 +127,55 @@ Package-check housekeeping also declares the existing lubridate dependency and
 imports dplyr's pipe used by the date helper, documents the existing %not_in%
 arguments, removes the invalid placeholder ORCID, and declares R >= 4.1.0 to
 match native pipes already used by load_shapefile. No date algorithm is changed.
+
+
+## Recorded results (December 1, 2026)
+
+Validation ran on macOS arm64 with R 4.6.0. sf reported GEOS 3.15.0,
+GDAL 3.13.3, PROJ 9.9.0; terra reported GDAL 3.13.3, PROJ 9.8.1,
+GEOS 3.14.1. Package versions are recorded in the dependency CSV.
+
+| Check | Migration alone | Migration plus PR #32 |
+| --- | --- | --- |
+| Package installation (R CMD INSTALL) | PASS | PASS |
+| Installed spatial tests (R CMD check) | 107 passed; 0 failed; 0 warnings; 1 opt-in network test skipped | Same |
+| R CMD check --no-manual | 0 errors, 0 warnings, 1 NOTE | 0 errors, 0 warnings, 2 NOTEs |
+| Roxygen generation and DESCRIPTION/NAMESPACE/man drift | PASS | PASS |
+| Rd syntax, cross-references, usage and code/documentation consistency | PASS | PASS |
+| pkgdown full site build and problem check | PASS | PASS |
+| CHIRPS local fixture/path tests (tests/rainfall.R) | Not included in this branch | PASS, exit 0, also run by R CMD check |
+
+The standalone NOTE is the pre-existing nonstandard-evaluation `year` binding
+in cmc_to_month. Combined validation adds PR #32's NEWS.md parse NOTE:
+"No news entries found." Neither is a migration-path failure. No PDF manual
+was built because pdflatex is unavailable. Source/Rd and rendered HTML checks
+passed. No Linux/Windows local execution was performed; those platforms are in CI.
+
+The optional MAP network smoke test passed for BOTH walking and motorized
+nominal-2019 surfaces, using a tiny Nairobi bounding box, within the shared
+90-second subprocess limit. Offline MAP argument/class tests also passed.
+A hard-dependency-only library (plus testthat) loaded PATHtools and passed the
+core fixture suite with malariaAtlas absent; the downloader returned its explicit
+installation instruction. rgdal, rgeos and maptools were absent from that library.
+Public formals for all three migrated functions were compared with the original
+checkout and are identical.
+
+Combined validation used a detached checkout at /tmp/PATHtools-spatial-chirps
+with PR #32 commit f91d804e90275789ece3bf389e9b1fd564071787 applied without
+committing or merging it into this branch or main. Its v3 default, rnl/sat methods,
+and explicit v2 paths and results passed its local tests. A .Rbuildignore rule now
+excludes the .git pointer file that R otherwise includes from linked worktrees.
+The migration branch contains no changes to R/rainfall.R, README.md,
+man/daily_rainfall.Rd or PR #32's tests/rainfall.R.
+
+Reproduction with development dependencies installed:
+
+```r
+roxygen2::roxygenise()
+devtools::test() # routine offline suite
+rcmdcheck::rcmdcheck(args = "--no-manual")
+pkgdown::build_site()
+# Optional, for an installed package:
+Sys.setenv(PATHTOOLS_NETWORK_TESTS = "true")
+# Run tests/testthat/test-friction-surface.R with testthat.
+```
