@@ -31,6 +31,7 @@
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto">
 <li class="nav-item"><a class="nav-link" href="reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
       </ul>
 <ul class="navbar-nav">
 <li class="nav-item"><form class="form-inline" role="search">
@@ -82,7 +83,21 @@
 <div class="section level1">
 <h1 id="save-geojson-file-locally">Save GeoJSON file locally<a class="anchor" aria-label="anchor" href="#save-geojson-file-locally"></a>
 </h1>
-<p>load_shapefile(country = “Nigeria”, admin_level = 1, download = TRUE) ```</p>
+<p>load_shapefile(country = “Nigeria”, admin_level = 1, download = TRUE)</p>
+<pre><code>
+### Daily rainfall
+
+`daily_rainfall()` defaults to final CHIRPS v3 at 0.05-degree resolution.
+The default `rnl` product uses ERA5 to distribute pentadal totals among days;
+`sat` uses IMERG. Both support 2022–2024; `rnl` starts in 1981 and `sat` in 1998.
+Values are daily precipitation totals in millimeters.
+
+``` r
+dates &lt;- c("2022-01-01", "2022-01-31")
+rain &lt;- daily_rainfall(dates, shp)                       # CHIRPS v3 rnl
+rain_sat &lt;- daily_rainfall(dates, shp, daily_method = "sat")
+rain_v2 &lt;- daily_rainfall(dates, shp, version = "2")     # CHIRPS v2</code></pre>
+<p>Cropping, polygon summaries, population weighting, long-format tables, and <code>output_raster = TRUE</code> remain available. Version 3 changes the underlying rainfall estimates, so use one version consistently throughout an analysis. The v3 daily TIFFs are not cloud-optimized and may require more remote reading than v2 COGs. See the <a href="https://www.chc.ucsb.edu/data/chirps3" class="external-link">CHIRPS v3 documentation</a> and <a href="https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/readme.txt" class="external-link">daily product notes</a>.</p>
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>
 </h2>

@@ -16,6 +16,7 @@
 
     <div id="navbar" class="collapse navbar-collapse ms-3">
       <ul class="navbar-nav me-auto"><li class="active nav-item"><a class="nav-link" href="../reference/index.html">Reference</a></li>
+<li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
 <li class="nav-item"><a class="external-link nav-link" href="https://github.com/PATH-Global-Health/PATHtools/" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
@@ -46,7 +47,9 @@
 <span>  long <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  pop_weight <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  population_raster <span class="op">=</span> <span class="cn">NULL</span></span>
+<span>  population_raster <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  version <span class="op">=</span> <span class="st">"3"</span>,</span>
+<span>  daily_method <span class="op">=</span> <span class="st">"rnl"</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -89,6 +92,16 @@ download the public WorldPop 2020 1 km mosaic once (about 870 MB) and cache
 it in tools::R_user_dir("PATHtools", "cache"). An explicit raster avoids
 that download and lets callers select the population product/year.</p></dd>
 
+
+<dt id="arg-version">version<a class="anchor" aria-label="anchor" href="#arg-version"></a></dt>
+<dd><p>CHIRPS version, either "3" (default) or "2".</p></dd>
+
+
+<dt id="arg-daily-method">daily_method<a class="anchor" aria-label="anchor" href="#arg-daily-method"></a></dt>
+<dd><p>Daily disaggregation method for version 3: "rnl" (default,
+ERA5-based, available from 1981) or "sat" (IMERG-based, available from 1998).
+Ignored for version 2.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -96,7 +109,13 @@ that download and lets callers select the population product/year.</p></dd>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>Named summaries use exact polygon coverage. Population weighting supports
+    <p>Uses final daily CHIRPS precipitation at 0.05-degree resolution, in mm/day.
+Version 3 daily values distribute pentadal rainfall totals among days using
+ERA5 (rnl) or IMERG (sat). These methods can produce different daily timing.
+Version 3 also changes the underlying rainfall estimates; use <code>version = "2"</code>
+to reproduce analyses based on version 2. Do not mix versions in a time series.
+See <a href="https://www.chc.ucsb.edu/data/chirps3" class="external-link">https://www.chc.ucsb.edu/data/chirps3</a> for product details.</p>
+<p>Named summaries use exact polygon coverage. Population weighting supports
 mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
 receive date-and-summary column names; long output adds a summary column.</p>
     </div>
