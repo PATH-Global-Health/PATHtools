@@ -9,19 +9,28 @@ get_friction_surface(
   extent = NULL,
   transport_type = "walking",
   export = FALSE,
-  output_dir = "."
+  output_dir = ".",
+  output_class = "terra"
 )
 }
 \arguments{
-\item{shp}{Area of interest, can be sf of SpatialPolygonDataFrame object, or character string for specific country (will use malariaAtlas shapefile).}
+\item{shp}{Area of interest: an sf or legacy Spatial polygon object, or a
+country name passed to malariaAtlas. Transformed to WGS84 before download.}
 
-\item{extent}{2x2 matrix specifying the spatial extent within which raster data is desired, as returned by sp::bbox() - the first column has the minimum, the second the maximum values; rows 1 & 2 represent the x & y dimensions respectively (matrix(c("xmin", "ymin","xmax", "ymax"), nrow = 2, ncol = 2, dimnames = list(c("x", "y"), c("min", "max")))) (use either shp OR extent; if neither is specified global raster is returned).}
+\item{extent}{Numeric 2 by 2 matrix: x and y rows, minimum and maximum columns,
+in WGS84 longitude/latitude. Use either shp or extent.}
 
 \item{transport_type}{Either "walking" (default) or "motorized".}
 
-\item{export}{TRUE/FALSE Should output be saved?}
+\item{export}{TRUE/FALSE: save the output raster?}
 
-\item{output_dir}{String to output folder location.}
+\item{output_dir}{Output file path (not a directory), when export is TRUE.}
+
+\item{output_class}{"terra" (default) or "raster" for optional RasterLayer compatibility.}
+}
+\value{
+A SpatRaster, or RasterLayer when explicitly requested. Requires the
+optional malariaAtlas package (>= 1.6.0). Downloads the nominal 2019 surface.
 }
 \description{
 Download friction surface from Malaria Atlas Project
