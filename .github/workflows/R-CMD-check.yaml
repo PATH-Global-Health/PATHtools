@@ -26,7 +26,8 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck, any::roxygen2
+          # Match Config/roxygen2/version; newer generators reformat NAMESPACE.
+          extra-packages: any::rcmdcheck, roxygen2@8.0.0
           needs: check
       - name: Verify generated documentation
         shell: Rscript {0}

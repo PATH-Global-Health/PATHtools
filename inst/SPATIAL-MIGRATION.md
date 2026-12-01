@@ -120,7 +120,9 @@ The algorithm is compared numerically to the pre-migration gdistance calls.
 Routine tests are offline. Set PATHTOOLS_NETWORK_TESTS=true for an installed-package
 MAP download smoke test; it runs in an Rscript subprocess with a hard 90-second
 timeout plus 20-second HTTP/GDAL timeouts. MAP mocks cover API arguments offline.
-CI checks installation, tests, generated documentation drift and R CMD check on
+CI pins roxygen2 8.0.0 to match the recorded generator version, so later
+formatting-only changes do not look like stale documentation. CI checks
+installation, tests, generated documentation drift and R CMD check on
 Linux, Windows and macOS. Live network checks remain opt-in.
 
 Package-check housekeeping also declares the existing lubridate dependency and
