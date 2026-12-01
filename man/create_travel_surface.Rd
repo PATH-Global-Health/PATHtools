@@ -19,7 +19,8 @@ create_travel_surface(
   parallel = TRUE,
   cores = floor(parallel::detectCores()/2),
   check_existing = FALSE,
-  overwrite = FALSE
+  overwrite = FALSE,
+  output_class = "terra"
 )
 }
 \arguments{
@@ -61,9 +62,11 @@ Required for individual surfaces or transition matrix files.}
 overwrite). Existing combined output is read and returned when TRUE.}
 
 \item{overwrite}{Allow replacement of this call's output files only.}
+
+\item{output_class}{"terra" (default) or "raster" for optional RasterLayer compatibility.}
 }
 \value{
-A RasterLayer for a combined surface, or invisibly NULL for individual
+A SpatRaster (or explicitly requested RasterLayer) for a combined surface, or invisibly NULL for individual
 surfaces written to disk. Travel times use the time unit of the friction
 input (minutes for MAP). Unreachable cells are Inf; source cells are zero.
 }
@@ -71,7 +74,10 @@ input (minutes for MAP). Unreachable cells are Inf; source cells are zero.
 Create travel time surface(s)
 }
 \details{
-Retains gdistance's eight-neighbor reciprocal-mean transition,
-geoCorrection(type = "c", multpl = FALSE, scl = FALSE), and accCost algorithm.
-RasterLayer conversion occurs only at the gdistance/return boundary.
+Uses terra neighbors and geodesic distances with an igraph shortest-path
+graph, reproducing gdistance's eight-neighbor reciprocal-mean conductance and
+geographic correction, including the source-cell friction contribution.
+New caches contain portable igraph graphs and numeric grid metadata; old
+TransitionLayer caches require optional gdistance to import. RasterLayer
+outputs require optional raster. Cached friction values must be unchanged.
 }

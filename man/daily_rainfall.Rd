@@ -21,7 +21,7 @@ daily_rainfall(
 
 \item{output_raster}{TRUE/FALSE Should output be cropped rasters? Default is FALSE.}
 
-\item{fun}{A character string containing the aggregation function, default is "sum".}
+\item{fun}{A character string containing the aggregation function, default is "mean".}
 
 \item{long}{TRUE/FALSE Should the output be in "long" format? Default is FALSE.}
 
@@ -34,4 +34,9 @@ A tibble containing extracted values along with any columns from 'shapefile'. If
 }
 \description{
 Areal rainfall data
+}
+\details{
+Named summaries use exact polygon coverage. Population weighting supports
+mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
+receive date-and-summary column names; long output adds a summary column.
 }

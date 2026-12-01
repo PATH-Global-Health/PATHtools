@@ -15,3 +15,12 @@ reference_travel <- function(r, p) {
   graph <- gdistance::transition(raster::raster(r), function(x) 1 / mean(x), 8)
   gdistance::accCost(gdistance::geoCorrection(graph), as.matrix(p[, c("x", "y")]))
 }
+spatial_values <- function(x) {
+  if (!inherits(x, "SpatRaster")) x <- terra::rast(x)
+  terra::values(x, mat = FALSE)
+}
+expect_travel_reference <- function(actual, r, points) {
+  if (requireNamespace("gdistance", quietly = TRUE)) {
+    expect_equal(spatial_values(actual), spatial_values(reference_travel(r, points)), tolerance = 1e-12)
+  }
+}

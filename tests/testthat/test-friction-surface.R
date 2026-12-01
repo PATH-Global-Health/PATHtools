@@ -1,4 +1,4 @@
-test_that("MAP uses supported dataset IDs, sf WGS84 input, and RasterLayer output", {
+test_that("MAP uses supported dataset IDs, sf WGS84 input, and native terra output", {
   skip_if_not_installed("malariaAtlas", "1.6.0")
   r <- friction_fixture()
   poly <- polygon_fixture(r)
@@ -13,10 +13,12 @@ test_that("MAP uses supported dataset IDs, sf WGS84 input, and RasterLayer outpu
       calls[[length(calls) + 1L]] <<- list(dataset = dataset_id, shp = shp, extent = extent)
       r
     }, .package = "malariaAtlas")
-  for (shp in list(sf::st_transform(poly, 3857), sf::as_Spatial(poly), "Kenya")) {
+  inputs <- list(sf::st_transform(poly, 3857), "Kenya")
+  if (requireNamespace("sp", quietly = TRUE)) inputs <- c(inputs, list(sf::as_Spatial(poly)))
+  for (shp in inputs) {
     out <- get_friction_surface(shp)
-    expect_s4_class(out, "RasterLayer")
-    expect_equal(raster::values(out), terra::values(r)[, 1])
+    expect_s4_class(out, "SpatRaster")
+    expect_equal(spatial_values(out), terra::values(r)[, 1])
     call <- calls[[length(calls)]]
     expect_identical(call$dataset, "Explorer__2020_walking_only_friction_surface")
     expect_s3_class(call$shp, "sf")
@@ -46,7 +48,7 @@ test_that("optional MAP network smoke test has a hard subprocess timeout", {
     'Sys.setenv(GDAL_HTTP_TIMEOUT = "20", GDAL_HTTP_MAX_RETRY = "0")',
     'for (mode in c("walking", "motorized")) {',
     'r <- get_friction_surface(extent = matrix(c(36.8, -1.3, 36.81, -1.29), nrow = 2), transport_type = mode)',
-    'stopifnot(inherits(r, "RasterLayer"), any(is.finite(raster::values(r))), nzchar(raster::projection(r)))',
+    'stopifnot(inherits(r, "SpatRaster"), any(is.finite(terra::values(r))), nzchar(terra::crs(r)))',
     '}'), script)
   log <- tempfile()
   status <- system2(file.path(R.home("bin"), "Rscript"), shQuote(script),

@@ -3,13 +3,12 @@
 #' @param dates A character vector containing the start and end date in "YYYY-MM-DD" format.
 #' @param shapefile A sf object containing the areal aggregation polygons.
 #' @param output_raster TRUE/FALSE Should output be cropped rasters? Default is FALSE.
-#' @param fun A character string containing the aggregation function, default is "sum".
+#' @param fun A character string containing the aggregation function, default is "mean".
 #' @param long TRUE/FALSE Should the output be in "long" format? Default is FALSE.
 #' @param verbose TRUE/FALSE Print progress messages?
 #' @param pop_weight TRUE/FALSE Should vaulues be weighted based on WorldPop population estimates? Default is FALSE
 #'
 #' @importFrom dplyr bind_cols contains mutate
-#' @importFrom exactextractr exact_extract
 #' @importFrom sf st_drop_geometry
 #' @importFrom stringr str_remove
 #' @importFrom terra rast subst vect crop resample
@@ -17,6 +16,9 @@
 #' @importFrom tidyr pivot_longer
 #' @importFrom pins board_url pin_read
 #'
+#' @details Named summaries use exact polygon coverage. Population weighting supports
+#'   mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
+#'   receive date-and-summary column names; long output adds a summary column.
 #' @return A tibble containing extracted values along with any columns from 'shapefile'. If output_raster is TRUE then a SpatRaster object is returned.
 #' @export
 #'
@@ -74,23 +76,40 @@ daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean"
       # Load pop raster from pinned dataset
       b <- pins::board_url("https://PATH-Global-Health.github.io/PATHtools/pins-board/")
       pr <- pins::pin_read(b, "global-pop")
-      pr <- terra::resample(terra::crop(terra::rast(pr), v, mask = T), r)
+      if (!inherits(pr, "SpatRaster")) pr <- terra::rast(pr)
+      pr <- terra::resample(terra::crop(pr, v, mask = T), r)
 
-      vv <- exactextractr::exact_extract(r, shapefile,
-                                         fun = paste("weighted", fun, sep = "_"),
-                                         weights = pr, default_weight = 0, progress = F)
+      vv <- .polygon_summary(r, shapefile, paste("weighted", fun, sep = "_"), weights = pr)
 
     } else {
-      vv <- exactextractr::exact_extract(r, shapefile, fun = fun, progress = F)
+      vv <- .polygon_summary(r, shapefile, fun)
       }
 
-    names(vv) <- paste("chirps", seqdate, sep = "_")
+    multiple_summaries <- ncol(vv) != length(seqdate) ||
+      (is.character(fun) && any(fun %in% c("frac", "weighted_frac")))
+    if (multiple_summaries) {
+      names(vv) <- vapply(names(vv), function(column) {
+        for (day in names(r)) {
+          suffix <- paste0(".", day)
+          if (endsWith(column, suffix)) {
+            return(paste(day, substr(column, 1, nchar(column) - nchar(suffix)), sep = "_"))
+          }
+        }
+        if (length(seqdate) == 1L) return(paste(names(r), column, sep = "_"))
+        stop("Custom summaries must identify the rainfall layer in their column names.")
+      }, character(1))
+    } else names(vv) <- paste("chirps", seqdate, sep = "_")
 
     # Join and export
     out <- tibble::as_tibble(dplyr::bind_cols(sf::st_drop_geometry(shapefile), vv))
 
     # Convert to long
-    if (long == TRUE) {
+    if (long == TRUE && multiple_summaries) {
+      out <- tidyr::pivot_longer(out, dplyr::contains("chirps"),
+        names_to = c("date", "summary"), names_pattern = "^chirps_([0-9-]{10})_(.*)$",
+        values_to = "rainfall")
+      out$date <- as.Date(out$date)
+    } else if (long == TRUE) {
       out <- tidyr::pivot_longer(
         out,
         dplyr::contains("chirps"),

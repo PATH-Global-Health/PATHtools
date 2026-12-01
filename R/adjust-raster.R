@@ -14,7 +14,7 @@
 #'   or aligned boundaries rather than returning incorrect totals.
 #' @export
 adjust_pop_by_shp <- function(input_raster, ref_shp, col_name, output_class = "terra") {
-  output_class <- match.arg(output_class, c("terra", "raster"))
+  output_class <- .spatial_output_class(output_class)
   r <- if (inherits(input_raster, "SpatRaster")) input_raster else terra::rast(input_raster)
   if (terra::nlyr(r) != 1L) stop("input_raster must have one layer.")
   if (!nzchar(terra::crs(r))) stop("input_raster must have a CRS.")
@@ -37,14 +37,13 @@ adjust_pop_by_shp <- function(input_raster, ref_shp, col_name, output_class = "t
   if (any(!is.na(values) & (!is.finite(values) | values < 0))) {
     stop("Population counts must be finite and nonnegative or NA.")
   }
-  original <- exactextractr::exact_extract(r, s, "sum", progress = FALSE)
+  original <- .polygon_summary(r, s, "sum")[[1]]
   if (any(original == 0 & targets > 0)) stop("Cannot scale zero population to a positive target.")
   s$ratio <- ifelse(original == 0, 0, targets / original)
   out <- r * terra::rasterize(terra::vect(s), r, "ratio")
-  totals <- exactextractr::exact_extract(out, s, "sum", progress = FALSE)
+  totals <- .polygon_summary(out, s, "sum")[[1]]
   if (any(!is.finite(totals) | abs(totals - targets) > 1e-7 * pmax(1, targets))) {
     stop("Targets cannot be matched on this grid; use a finer grid or aligned polygon boundaries.")
   }
-  if (output_class == "raster") out <- raster::raster(out)
-  out
+  .spatial_output(out, output_class)
 }

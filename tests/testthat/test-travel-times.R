@@ -1,18 +1,19 @@
 test_that("the historical graph is numerically unchanged on aligned grids", {
+  skip_if_not_installed("gdistance")
   r <- friction_fixture()
   terra::values(r)[c(12, 13)] <- NA
   p <- point_fixture(r)
   expected <- reference_travel(r, p)
   for (input in list(r, raster::raster(r))) {
     actual <- create_travel_surface(input, p, extent_file = r, parallel = FALSE)
-    expect_s4_class(actual, "RasterLayer")
+    expect_s4_class(actual, "SpatRaster")
     expect_true(terra::compareGeom(terra::rast(actual), r))
-    expect_equal(raster::values(actual), raster::values(expected), tolerance = 1e-12)
+    expect_equal(spatial_values(actual), spatial_values(expected), tolerance = 1e-12)
   }
   path <- tempfile(fileext = ".tif")
   terra::writeRaster(r, path, datatype = "FLT8S", NAflag = -9999)
   actual <- create_travel_surface(path, p)
-  expect_equal(raster::values(actual), raster::values(expected), tolerance = 1e-12)
+  expect_equal(spatial_values(actual), spatial_values(expected), tolerance = 1e-12)
 })
 
 test_that("eight-neighbor distances, geographic correction, and minutes are retained", {
@@ -23,12 +24,12 @@ test_that("eight-neighbor distances, geographic correction, and minutes are reta
     xy <- terra::xyFromCell(r, c(5, 6, 9))
     p <- data.frame(x = xy[1, 1], y = xy[1, 2])
     out <- create_travel_surface(r, p)
-    distances <- raster::pointDistance(xy[1, , drop = FALSE], xy[-1, , drop = FALSE], lonlat = TRUE)
-    expect_equal(raster::values(out)[5], 0)
-    expect_equal(raster::values(out)[c(6, 9)], as.numeric(distances) * .01, tolerance = 1e-6)
+    distances <- terra::distance(xy[1, , drop = FALSE], xy[-1, , drop = FALSE], lonlat = TRUE, method = "geo")
+    expect_equal(spatial_values(out)[5], 0)
+    expect_equal(spatial_values(out)[c(6, 9)], as.numeric(distances) * .01, tolerance = 1e-6)
     terra::values(r) <- .6 # same costs expressed as seconds per meter
     seconds <- create_travel_surface(r, p)
-    expect_equal(raster::values(seconds), raster::values(out) * 60, tolerance = 1e-10)
+    expect_equal(spatial_values(seconds), spatial_values(out) * 60, tolerance = 1e-10)
   }
 })
 
@@ -37,8 +38,8 @@ test_that("NoData cells block travel, including disconnected components", {
   terra::values(r)[11:15] <- NA
   p <- point_fixture(r)[1, ]
   actual <- create_travel_surface(r, p)
-  expect_equal(raster::values(actual), raster::values(reference_travel(r, p)))
-  expect_true(all(is.infinite(raster::values(actual)[16:25])))
+  expect_travel_reference(actual, r, p)
+  expect_true(all(is.infinite(spatial_values(actual)[16:25])))
   expect_error(create_travel_surface(r, data.frame(x = 0, y = 0)), "non-NA")
   terra::values(r)[1] <- -1
   expect_error(create_travel_surface(r, p), "positive")
@@ -54,20 +55,22 @@ test_that("sf handles projected vector extents and terra handles raster reprojec
   shp <- tempfile(fileext = ".shp")
   sf::st_write(projected, gpkg, quiet = TRUE)
   sf::st_write(projected, shp, quiet = TRUE)
-  for (extent in list(projected, gpkg, shp, sf::as_Spatial(projected))) {
+  extents <- list(projected, gpkg, shp)
+  if (requireNamespace("sp", quietly = TRUE)) extents <- c(extents, list(sf::as_Spatial(projected)))
+  for (extent in extents) {
     actual <- create_travel_surface(r, p, extent_file = extent, clip_flag = TRUE)
-    expect_equal(raster::values(actual), raster::values(expected), tolerance = 1e-12)
+    expect_equal(spatial_values(actual), spatial_values(expected), tolerance = 1e-12)
     expect_true(terra::compareGeom(terra::rast(actual), r))
   }
   # Both clip paths work at zero-valued bounds, where the old sign logic failed.
   r0 <- terra::shift(r, dx = -30, dy = 1.05)
   p0 <- point_fixture(r0)
-  expect_s4_class(create_travel_surface(r0, p0, polygon_fixture(r0)), "RasterLayer")
+  expect_s4_class(create_travel_surface(r0, p0, polygon_fixture(r0)), "SpatRaster")
   projected_r <- terra::project(r, "EPSG:3857")
   reprojected <- terra::project(projected_r, "EPSG:4326", method = "bilinear")
   actual <- create_travel_surface(projected_r, p)
-  expect_equal(raster::values(actual), raster::values(reference_travel(reprojected, p)))
-  expect_s4_class(create_travel_surface(r, p, extent_file = projected_r), "RasterLayer")
+  expect_travel_reference(actual, reprojected, p)
+  expect_s4_class(create_travel_surface(r, p, extent_file = projected_r), "SpatRaster")
   terra::crs(r) <- ""
   expect_error(create_travel_surface(r, p), "CRS")
 })
@@ -79,10 +82,10 @@ test_that("cropping retains the friction grid and exact coordinate names", {
   template <- terra::crop(r, terra::ext(30.01, 30.04, -1.04, -1.01))
   actual <- create_travel_surface(r, p, extent_file = template)
   expect_true(terra::compareGeom(terra::rast(actual), template))
-  expect_equal(raster::values(actual), raster::values(reference_travel(template, p)))
+  expect_travel_reference(actual, template, p)
   path <- tempfile(fileext = ".tif")
   terra::writeRaster(template, path)
-  expect_equal(raster::values(create_travel_surface(r, p, path)), raster::values(actual))
+  expect_equal(spatial_values(create_travel_surface(r, p, path)), spatial_values(actual))
 })
 
 test_that("combined outputs and transition files respect overwrite", {
@@ -91,11 +94,11 @@ test_that("combined outputs and transition files respect overwrite", {
   dir <- tempfile(); dir.create(dir)
   actual <- create_travel_surface(r, p, output_dir = dir, save_transition_matrix = TRUE)
   expect_error(create_travel_surface(r, p, output_dir = dir), "exists")
-  expect_equal(raster::values(create_travel_surface(r, p, output_dir = dir, check_existing = TRUE)),
-               raster::values(actual))
+  expect_equal(spatial_values(create_travel_surface(r, p, output_dir = dir, check_existing = TRUE)),
+               spatial_values(actual))
   reused <- create_travel_surface(r, p, output_dir = dir, overwrite = TRUE,
                                   transition_matrix_exists_flag = TRUE)
-  expect_equal(raster::values(reused), raster::values(actual))
+  expect_equal(spatial_values(reused), spatial_values(actual))
   expect_error(create_travel_surface(r, p, output_dir = dir, overwrite = FALSE,
                                     save_transition_matrix = TRUE), "exists")
   r2 <- terra::disagg(r, 2)
@@ -118,7 +121,7 @@ test_that("serial and parallel output agree and never remove unrelated TIFFs", {
     expect_equal(terra::values(a), terra::values(b), tolerance = 1e-12)
     expect_true(terra::compareGeom(a, r))
     expect_true(terra::compareGeom(b, r))
-    expect_equal(terra::values(a)[, 1], raster::values(reference_travel(r, p[p$id == id, ])))
+    expect_travel_reference(a, r, p[p$id == id, ])
   }
   sentinel <- file.path(parallel_dir, "unrelated.tif")
   writeLines("keep", sentinel)

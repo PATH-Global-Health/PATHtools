@@ -7,12 +7,14 @@
 #' @param transport_type Either "walking" (default) or "motorized".
 #' @param export TRUE/FALSE: save the output raster?
 #' @param output_dir Output file path (not a directory), when export is TRUE.
-#' @return A RasterLayer, preserving the historical return class. Requires the
+#' @param output_class "terra" (default) or "raster" for optional RasterLayer compatibility.
+#' @return A SpatRaster, or RasterLayer when explicitly requested. Requires the
 #'   optional malariaAtlas package (>= 1.6.0). Downloads the nominal 2019 surface.
 #' @export
 get_friction_surface <- function(shp = NULL, extent = NULL,
                                  transport_type = "walking", export = FALSE,
-                                 output_dir = ".") {
+                                 output_dir = ".", output_class = "terra") {
+  output_class <- .spatial_output_class(output_class)
   if (length(transport_type) != 1L ||
       !transport_type %in% c("walking", "motorized")) {
     stop('transport_type must be either "walking" or "motorized".')
@@ -41,7 +43,7 @@ get_friction_surface <- function(shp = NULL, extent = NULL,
   )
   if (!inherits(friction, "SpatRaster")) friction <- terra::rast(friction)
   if (export) terra::writeRaster(friction, output_dir, overwrite = FALSE)
-  raster::raster(friction)
+  .spatial_output(friction, output_class)
 }
 
 #' Create travel time surface(s)
@@ -70,12 +72,16 @@ get_friction_surface <- function(shp = NULL, extent = NULL,
 #' @param check_existing Skip existing individual TIFFs (takes precedence over
 #'   overwrite). Existing combined output is read and returned when TRUE.
 #' @param overwrite Allow replacement of this call's output files only.
-#' @return A RasterLayer for a combined surface, or invisibly NULL for individual
+#' @param output_class "terra" (default) or "raster" for optional RasterLayer compatibility.
+#' @return A SpatRaster (or explicitly requested RasterLayer) for a combined surface, or invisibly NULL for individual
 #'   surfaces written to disk. Travel times use the time unit of the friction
 #'   input (minutes for MAP). Unreachable cells are Inf; source cells are zero.
-#' @details Retains gdistance's eight-neighbor reciprocal-mean transition,
-#'   geoCorrection(type = "c", multpl = FALSE, scl = FALSE), and accCost algorithm.
-#'   RasterLayer conversion occurs only at the gdistance/return boundary.
+#' @details Uses terra neighbors and geodesic distances with an igraph shortest-path
+#'   graph, reproducing gdistance's eight-neighbor reciprocal-mean conductance and
+#'   geographic correction, including the source-cell friction contribution.
+#'   New caches contain portable igraph graphs and numeric grid metadata; old
+#'   TransitionLayer caches require optional gdistance to import. RasterLayer
+#'   outputs require optional raster. Cached friction values must be unchanged.
 #' @importFrom foreach %dopar%
 #' @export
 create_travel_surface <- function(
@@ -93,8 +99,10 @@ create_travel_surface <- function(
   parallel = TRUE,
   cores = floor(parallel::detectCores() / 2),
   check_existing = FALSE,
-  overwrite = FALSE
+  overwrite = FALSE,
+  output_class = "terra"
 ) {
+  output_class <- .spatial_output_class(output_class)
   friction <- if (inherits(friction_surface, "SpatRaster")) friction_surface else terra::rast(friction_surface)
   if (terra::nlyr(friction) != 1L) stop("friction_surface must have one layer.")
   if (!nzchar(terra::crs(friction))) stop("friction_surface must have a CRS.")
@@ -131,8 +139,6 @@ create_travel_surface <- function(
   if (!any(is.finite(costs)) || any(!is.na(costs) & (!is.finite(costs) | costs <= 0))) {
     stop("Friction must contain positive finite costs or NA barriers.")
   }
-  # gdistance requires RasterLayer; keep the legacy graph algorithm unchanged.
-  fs1 <- raster::raster(friction)
   if (is.character(points)) points <- utils::read.csv(points)
   points <- as.data.frame(points)
   if (!all(c(x_col, y_col) %in% names(points)) || !nrow(points)) {
@@ -164,7 +170,7 @@ create_travel_surface <- function(
   if (any(dir.exists(filenames))) stop("Output paths must be files, not directories.")
   existing <- file.exists(filenames)
   if (check_existing && !individual_surfaces && any(existing)) {
-    return(raster::raster(filenames))
+    return(.spatial_output(terra::rast(filenames), output_class))
   }
   if (!overwrite && !check_existing && any(existing)) stop("Output exists; set overwrite = TRUE.")
   indices <- if (individual_surfaces) which(!(check_existing & existing)) else seq_len(nrow(points))
@@ -173,26 +179,16 @@ create_travel_surface <- function(
   if (save_transition_matrix && !transition_matrix_exists_flag &&
       !overwrite && any(file.exists(cache_files))) stop("Transition files exist; set overwrite = TRUE.")
   if (transition_matrix_exists_flag) {
-    T.GC <- readRDS(cache_files[2])
-    if (!inherits(T.GC, "TransitionLayer") ||
-        !raster::compareRaster(fs1, T.GC, stopiffalse = FALSE)) {
-      stop("Cached transition grid does not match the friction surface.")
-    }
+    graph <- .read_travel_graph(cache_files[2], friction)
   } else {
-    Tr <- gdistance::transition(fs1, function(x) 1 / mean(x), 8)
-    T.GC <- gdistance::geoCorrection(Tr, type = "c", multpl = FALSE, scl = FALSE)
-    if (save_transition_matrix) {
-      saveRDS(Tr, cache_files[1])
-      saveRDS(T.GC, cache_files[2])
-    }
+    graph <- .travel_graph(friction, if (save_transition_matrix) cache_files[1] else NULL)
+    if (save_transition_matrix) saveRDS(graph, cache_files[2])
   }
-  crs_wkt <- terra::crs(friction)
   if (!individual_surfaces) {
-    result <- gdistance::accCost(T.GC, xy)
-    raster::crs(result) <- crs_wkt
-    if (write_output) terra::writeRaster(terra::rast(result), filenames, overwrite = overwrite,
+    result <- .travel_raster(graph, cells)
+    if (write_output) terra::writeRaster(result, filenames, overwrite = overwrite,
                                         datatype = "FLT8S")
-    return(result)
+    return(.spatial_output(result, output_class))
   }
   if (parallel) {
     if (length(cores) != 1L || !is.finite(cores) || cores < 1 || cores != as.integer(cores)) {
@@ -201,18 +197,17 @@ create_travel_surface <- function(
     cl <- snow::makeSOCKcluster(cores)
     on.exit({snow::stopCluster(cl); foreach::registerDoSEQ()}, add = TRUE)
     doSNOW::registerDoSNOW(cl)
-    foreach::foreach(i = indices, .packages = c("gdistance", "terra")) %dopar% {
-      result <- gdistance::accCost(T.GC, xy[i, ])
-      raster::crs(result) <- crs_wkt
-      terra::writeRaster(terra::rast(result), filenames[i], overwrite = overwrite,
+    travel_raster <- .travel_raster
+    foreach::foreach(i = indices, .packages = c("PATHtools", "terra", "igraph")) %dopar% {
+      result <- travel_raster(graph, cells[i])
+      terra::writeRaster(result, filenames[i], overwrite = overwrite,
                          datatype = "FLT8S")
       NULL
     }
   } else {
     for (i in indices) {
-      result <- gdistance::accCost(T.GC, xy[i, ])
-      raster::crs(result) <- crs_wkt
-      terra::writeRaster(terra::rast(result), filenames[i], overwrite = overwrite,
+      result <- .travel_raster(graph, cells[i])
+      terra::writeRaster(result, filenames[i], overwrite = overwrite,
                          datatype = "FLT8S")
     }
   }

@@ -12,15 +12,22 @@ population_fixture <- function() {
 
 test_that("population totals, NoData, alignment, CRS, and legacy return class survive", {
   f <- population_fixture()
-  for (input in list(f$r, raster::raster(f$r))) {
+  inputs <- list(f$r)
+  if (requireNamespace("raster", quietly = TRUE)) inputs <- c(inputs, list(raster::raster(f$r)))
+  for (input in inputs) {
     for (polygons in list(f$s, sf::st_transform(f$s, 4326))) {
       out <- adjust_pop_by_shp(input, polygons, "population")
       expect_s4_class(out, "SpatRaster")
       expect_true(terra::compareGeom(out, f$r))
       expect_identical(is.na(terra::values(out)), is.na(terra::values(f$r)))
-      expect_equal(exactextractr::exact_extract(out, f$s, "sum", progress = FALSE), c(100, 200), tolerance = 1e-6)
+      expect_equal(.polygon_summary(out, f$s, "sum")[[1]], c(100, 200), tolerance = 1e-6)
     }
   }
+})
+
+test_that("explicit RasterLayer output remains available", {
+  skip_if_not_installed("raster")
+  f <- population_fixture()
   legacy <- adjust_pop_by_shp(f$r, f$s, "population", output_class = "raster")
   expect_s4_class(legacy, "RasterLayer")
   expect_equal(raster::values(legacy), terra::values(adjust_pop_by_shp(f$r, f$s, "population"))[, 1])

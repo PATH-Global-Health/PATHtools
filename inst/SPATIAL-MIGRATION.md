@@ -1,183 +1,175 @@
 # Spatial dependency migration
 
-## Dependency review (December 1, 2026)
+## Final dependency design
 
-The initial checkout was clean at `94f6dfd`. No repository AGENTS.md was present.
-The migration is independent of CHIRPS PR #32; `R/rainfall.R` is unchanged.
+PATHtools now computes spatial results using **sf, terra and igraph**. Its full
+recursive Depends/Imports/LinkingTo closure contains none of raster, sp,
+gdistance, exactextractr, rgdal, rgeos or maptools in the reviewed library.
+Normal installation therefore requires none of those packages. Installation
+with `dependencies = TRUE` also installs Suggests, including the optional legacy
+compatibility/reference-test packages.
 
-| Package | Before | After | Support and reason |
-| --- | --- | --- | --- |
-| rgdal | Imports, readOGR | Removed | Retired, archived October 16, 2023. Replaced by sf::st_read. |
-| sp | Imports, CRS/proj4string/spTransform/SpatialPolygons | Transitive only | Maintained, no further development. sf handles vector transformations and bounding boxes. Legacy Spatial inputs are accepted through st_as_sf. |
-| raster | Imports, raster I/O/cropping/projection and output | Imports >= 3.6-26, compatibility only | Superseded by terra, still available. Required directly for gdistance's RasterLayer inputs/outputs and the public RasterLayer return option. |
-| gdistance | Imports | Imports >= 1.6.4 | Current CRAN 1.6.5. Retained to preserve the least-cost algorithm, not replaced by a superficially similar terra distance function. |
-| sf | Imports | Imports >= 1.0-0 | Supported vector API, GDAL/PROJ/GEOS integration. |
-| terra | Imports | Imports >= 1.7-29 | Supported raster API; minimum matches the post-retirement raster stack. |
-| exactextractr | Imports | Imports >= 0.8.2 | Current CRAN 0.10.1. Supports SpatRaster, but still imports raster. |
-| malariaAtlas | Imports, obsolete surface API | Suggests >= 1.6.0 | Current CRAN 1.7.0 uses sf/terra and dataset_id. Optional because only get_friction_surface needs it. |
-| fs | Imports, path construction | Removed | Base file.path suffices after migration. |
+| Package | Original dependency | Final dependency and purpose |
+| --- | --- | --- |
+| rgdal | Imports, vector reads | Removed completely; sf reads vector files. Retired and archived October 16, 2023. |
+| sp | Imports, transformations/classes | Suggests only for optional legacy Spatial input compatibility/tests. Maintained, not developed further. |
+| raster | Imports, I/O/transforms/calculation | Suggests only for explicit RasterLayer outputs/inputs and old cache imports. Superseded by terra. |
+| gdistance | Imports, transition/geoCorrection/accCost | Suggests only to import old TransitionLayer caches and validate equivalence in tests. Not used to compute new surfaces. |
+| exactextractr | Imports, areal summaries | Suggests only as an independent test oracle. No production calls remain. |
+| sf | Imports | Vector reads, transformations and CRS comparisons. |
+| terra | Imports | Raster I/O, grids, adjacency, geodesic distances and exact polygon coverage/summaries. |
+| igraph | Previously transitive through gdistance | Imports >= 2.0.0; graph storage and Dijkstra shortest paths. |
+| malariaAtlas | Imports, obsolete surface API | Suggests >= 1.6.0, needed only for MAP downloads through dataset_id. |
+| fs | Imports, path construction | Direct dependency removed; base file.path suffices. May remain transitively through other packages. |
 
-Hard spatial dependency routes after migration:
+Remaining direct hard dependencies are doSNOW, dplyr, foreach, ggplot2, glue,
+httr, igraph, lubridate, methods, parallel, pins, purrr, scales, sf, snow,
+stringi, stringr, terra, tibble and tidyr. sf/terra continue to require system
+GDAL/PROJ/GEOS libraries; the retired R wrappers are not needed to use them.
 
-```
-PATHtools -> sf -> s2, units, classInt, DBI, Rcpp (+ standard R libraries)
-PATHtools -> terra -> Rcpp (+ standard R libraries)
-PATHtools -> raster -> sp, terra, Rcpp
-PATHtools -> gdistance -> raster, sp, terra, igraph, Matrix
-PATHtools -> exactextractr -> raster, sf, Rcpp
-PATHtools -(optional)-> malariaAtlas -> sf, terra, tidyterra, ows4R, future.apply, ...
-```
+`spatial-dependency-map.csv` records all hard and optional dependency roots and
+their complete recursive hard closures, with installed versions and edges. It
+labels transitive hard versus transitive optional packages, and is an audit
+snapshot rather than a lockfile or assertion that every installed version is
+latest. CI also tests current release packages.
 
-Thus removing the direct sp import does NOT remove sp from installations.
-Neither the hard closure nor the optional malariaAtlas hard closure requires
-rgdal, rgeos, or maptools in the reviewed library. Other direct imports remain:
-doSNOW, dplyr, foreach, ggplot2, glue, httr, lubridate, parallel, pins, purrr, scales, snow,
-stringi, stringr, tibble, tidyr. Parallel travel output still uses foreach,
-doSNOW and snow; these are not spatial class dependencies.
+Primary support/API sources:
 
-`spatial-dependency-map.csv` records every direct dependency and the full recursive
-Depends/Imports/LinkingTo closure (including optional malariaAtlas's hard closure),
-with versions and edges from the validation library. Standard R packages are
-included. It is an audit snapshot, not a lockfile or an assertion that every
-package version is the latest release. The tested versions include sf 1.1-3,
-terra 1.9-50, raster 3.6-32, sp 2.2-1, gdistance 1.6.5, exactextractr 0.10.1,
-and malariaAtlas 1.7.0. Current CRAN terra was 1.9-60 at review; the installed
-validation version is explicitly older. sf/terra still need system GDAL, PROJ
-and GEOS; no retired R wrapper is needed for these libraries.
+- https://github.com/r-spatial/evolution
+- https://cran.r-project.org/package=raster
+- https://cran.r-project.org/package=gdistance
+- https://rspatial.github.io/terra/reference/adjacent.html
+- https://rspatial.github.io/terra/reference/distance.html
+- https://rspatial.github.io/terra/reference/extract.html
+- https://rspatial.github.io/terra/reference/zonal.html
+- https://r.igraph.org/reference/distances.html
 
-Support sources:
+## Public compatibility
 
-- https://github.com/r-spatial/evolution (retirement and sp maintenance status)
-- https://cran.r-project.org/package=raster (superseded by terra)
-- https://cran.r-project.org/package=gdistance (raster/sp/terra dependency boundary)
-- https://cran.r-project.org/package=malariaAtlas (supported API)
-- https://cran.r-project.org/package=terra
-- https://cran.r-project.org/package=sf
-- https://cran.r-project.org/package=exactextractr
+The existing argument names, order and defaults are preserved; an optional
+`output_class = "terra"` argument is appended to get_friction_surface and
+create_travel_surface. Their default return class changes to **SpatRaster**.
+Request `output_class = "raster"` to obtain the former RasterLayer return class,
+with optional raster installed. adjust_pop_by_shp keeps its existing signature
+and supports both output classes. Legacy RasterLayer and Spatial polygon inputs
+remain usable when their optional packages are installed. Missing optional output
+support produces an installation instruction before computation or file writes.
 
-## Compatibility and fixes
-
-All public argument names, order and defaults are preserved. Combined travel
-surfaces and downloaded friction still return RasterLayer; individual surfaces
-still write files. adjust_pop_by_shp defaults to SpatRaster and explicitly
-supports RasterLayer inputs and output_class = "raster". The downloader now
-requires an optional malariaAtlas installation >= 1.6.0; installation of PATHtools
-alone no longer installs malariaAtlas. get_friction_surface uses the confirmed
+get_friction_surface uses the supported MAP dataset_id API, transforms polygons
+to WGS84, and downloads the same nominal-2019 walking/motorized surfaces:
 Explorer__2020_walking_only_friction_surface and
-Explorer__2020_motorized_friction_surface catalogue IDs, both nominal year 2019.
-It transforms sf/Spatial input to WGS84 instead of converting sf to sp.
+Explorer__2020_motorized_friction_surface. malariaAtlas >= 1.6.0 is optional.
 
-Travel inputs now also accept SpatRaster and sf polygons, GDAL-readable vector
-formats (including GeoPackage), and an omitted extent uses the friction grid.
-File types are identified by GDAL rather than substrings in filenames. All
-point coordinates are WGS84 longitude/latitude. Projected friction and raster
-extents are transformed with terra; projected friction uses bilinear resampling.
-Numerical equivalence is asserted on unchanged WGS84 grids; projected resampling
-is an explicit compatibility change and is tested against that documented grid.
-The friction crop snaps to the original grid; polygon crops use bounding boxes,
-not polygon masks. clip_flag = TRUE now works (previously referenced an undefined
-extent_matrix). Historical bounding-box padding is preserved for FALSE, including
-zero coordinates that previously divided by zero.
+Travel coordinates remain WGS84 longitude/latitude. Projected friction is
+resampled to WGS84 using bilinear interpolation; unchanged WGS84 grids retain
+their values and alignment. GDAL identifies vector/raster file formats. An omitted
+extent uses the full friction grid. Polygon cropping uses its bounding box, with
+historical padding for clip_flag = FALSE and exact bounds for TRUE. It is not a
+polygon mask. The old undefined clipped extent and zero-boundary padding bugs are
+fixed.
 
-The graph still uses 8 directions, 1 / mean(friction) conductance, geographic
-correction type "c" with multpl = FALSE and scl = FALSE, and gdistance::accCost.
-No replacement travel-cost algorithm is introduced. Friction is time per meter,
-so MAP inputs produce MINUTES, not hours. Sources are zero and disconnected cells
-are Inf, preserving accCost behavior (including its treatment of NA barriers).
-Output CRS is explicitly restored after accCost, which lost it in the reviewed
-stack. Files are written as Float64 to retain numerical precision.
+## Travel-cost equivalence
 
-Coordinate columns now use exact names instead of grep matches. Invalid CRS,
-nonpositive/infinite friction, points outside traversable cells, and unsafe or
-nonunique individual file identifiers fail explicitly. Overwrite applies to both
-combined and individual outputs, serial and parallel. check_existing skips existing
-outputs and wins over overwrite. Directories at output paths are rejected even
-when overwrite is TRUE. Only named outputs are replaced: unrelated TIFFs
-are never deleted. Existing transition files are also protected unless overwrite
-is requested. Cached graph geometry is validated, but callers must still ensure
-the underlying friction VALUES are unchanged; no checksum is added to old RDS
-files. Workers are stopped on errors and the foreach backend reset to sequential.
+The new graph reproduces the existing numerical model rather than substituting
+terra::costDist. It uses:
 
-Population rasters retain their grid, CRS, NA cells and nonnegative counts.
-Reference polygons are transformed to the input raster CRS. Targets must be finite
-and nonnegative; zero source population cannot be scaled to a positive target.
-Zero-to-zero scaling is defined as zero. Polygon interiors must not overlap.
-The original center-cell ratio rasterization is retained and exact totals are
-verified after scaling. If shared/boundary cells make the targets unattainable on
-that grid, the function errors rather than silently returning wrong totals.
-Use a finer grid or aligned polygon boundaries in that case. Outside reference
-polygons remains NA, as before. This validation is stricter than the old function.
+1. Eight-direction terra adjacency, including date-line wrapping on global grids.
+2. Reciprocal mean endpoint friction as conductance.
+3. Pairwise terra::distance(method = "geo") at cell centers, matching the
+   WGS84 point distances used by raster/gdistance in the validated versions.
+4. The same reciprocal geographic-correction operations used by
+   geoCorrection(type = "c", multpl = FALSE, scl = FALSE).
+5. Dijkstra shortest paths from a zero-cost super-source joined to the requested
+   origin cells, as in accCost. Individual origins and combined origins use the
+   same graph.
+
+This retains the source-cell friction contribution, diagonal costs, geographic
+correction and time units. MAP friction is MINUTES PER METER, so output is minutes,
+not hours. Source cells are zero; disconnected cells, including NA barriers, are
+Inf, preserving accCost behavior. Raster CRS is retained in native outputs.
+
+The reference tests compare all cells against the original gdistance pipeline
+with tolerance 1e-12, across varying friction, NA barriers, multiple origins,
+1x1/1xN/Nx1/non-square grids, latitudes -75/0/60/85 and a global wrapped grid.
+They also check physical diagonal distances and minutes/seconds scaling.
+
+New HF.T.rds and HF.T.GC.rds files contain versioned PATHtools_travel_graph
+objects: numeric grid metadata, CRS text and an igraph graph, without external
+raster pointers or legacy Spatial classes. HF.T stores uncorrected costs;
+HF.T.GC stores corrected travel costs. Only the corrected cache is reused.
+Cache geometry, version and graph size are checked on reload. Callers must still
+ensure friction VALUES are unchanged; the geometry check is not a value checksum.
+
+Old TransitionLayer HF.T.GC.rds files are imported with optional gdistance/raster,
+expanding symmetric sparse matrices before building directed costs. Some old
+caches lose their CRS; those emit a warning and assume the matching friction
+grid's CRS after checking dimensions/extent. Rebuild once with
+transition_matrix_exists_flag = FALSE, save_transition_matrix = TRUE and
+overwrite = TRUE to write a modern cache and remove the legacy import requirement.
+Direct consumers of saved TransitionLayer objects must account for the new format.
+
+Overwrite and skip-existing behavior is consistent for combined and individual
+surfaces, serial and parallel. check_existing takes precedence. Only named outputs
+can be replaced; unrelated TIFFs and directories at output paths are preserved.
+Transition files are protected by overwrite too. Worker cleanup occurs on errors,
+and the foreach backend resets to sequential.
+
+## Exact polygon summaries and population
+
+Production code uses terra's exact polygon coverage, not center-only extraction.
+Native zonal summaries handle sum, mean, min, max, count and population-weighted
+mean/sum. Advanced named summaries process one polygon/layer at a time to avoid
+loading a full rainfall time series into R memory. Medians, category distributions
+and custom functions still require the covered values in memory; custom functions
+receive all requested layers, as with the previous interface.
+
+The supported named summaries are sum, count, mean, min, max, median, mode,
+majority, minority, variety, variance, stdev, coefficient_of_variation, frac,
+weighted_sum, weighted_mean, weighted_variance, weighted_stdev and weighted_frac.
+The tests compare these to exactextractr, including partial cells, distinct
+categories across layers, ties, all-NoData/outside polygons, zero/missing weights
+and custom functions. Named statistics ignore missing values; missing population
+weights become zero. Variance is population variance. Mode ties choose the larger
+value; minority ties choose the smaller. Median uses the same weighted type-7
+interpolation definition. quantile probabilities were never exposed by
+ daily_rainfall's arguments and are not added here.
+
+Single-day rainfall summaries now retain their proper tabular shape.
+Categorical/multiple summaries get date-and-summary column names; long output
+adds a summary field. This fixes the previous missing/ambiguous names for frac.
+Regular wide and long mean/sum outputs keep their existing columns and types.
+Population weighting and NoData behavior are exercised with local rainfall fixtures.
+Only the aggregation implementation changes here: CHIRPS version selection,
+URLs and defaults remain the responsibility of separate PR #32.
+
+Population adjustment retains its input grid, CRS and NoData cells, and transforms
+reference polygons to that CRS. Targets must be finite/nonnegative, polygon
+interiors must not overlap, and positive targets cannot be obtained by scaling
+zero source population. Zero-to-zero is defined as zero. Center-cell ratio
+rasterization is retained, and exact totals are verified after scaling. If shared
+boundary cells prevent matching targets, the function errors and requests a finer
+grid or aligned boundaries rather than silently returning wrong totals. Cells
+outside reference polygons remain NA.
 
 ## Validation
 
-Small local fixtures cover both input classes and file-backed rasters, projected
-vector/raster extents, alignment, NoData/disconnected cells, population sums,
-zero targets, invalid inputs, diagonal movement, geographic correction at 0 and
-60 degrees latitude, minutes/seconds scaling, serial/parallel equality, transition
-reuse and mismatched grids, skip-existing and overwrite protection.
-The algorithm is compared numerically to the pre-migration gdistance calls.
+Routine tests use small local fixtures. Reference comparisons and legacy output/
+cache tests run when their optional packages are available. A second CI job
+installs hard dependencies plus testthat/rcmdcheck, asserts that all legacy spatial
+packages are absent, then runs installed-package checks with optional reference
+checks skipped. It also verifies the package works without loading those packages.
 
-Routine tests are offline. Set PATHTOOLS_NETWORK_TESTS=true for an installed-package
-MAP download smoke test; it runs in an Rscript subprocess with a hard 90-second
-timeout plus 20-second HTTP/GDAL timeouts. MAP mocks cover API arguments offline.
-CI pins roxygen2 8.0.0 to match the recorded generator version, so later
-formatting-only changes do not look like stale documentation. CI checks
-installation, tests, generated documentation drift and R CMD check on
-Linux, Windows and macOS. Live network checks remain opt-in.
+The full package-check matrix covers Linux, Windows and macOS. Roxygen2 is pinned
+to the recorded 8.0.0 generator for reproducible DESCRIPTION/NAMESPACE/man drift
+checks. Package installation, Rd checks and full pkgdown HTML builds are required.
+PDF manuals are not built locally because pdflatex is unavailable. The existing
+cmc_to_month NSE year NOTE is outside this migration and remains unchanged.
 
-Package-check housekeeping also declares the existing lubridate dependency and
-imports dplyr's pipe used by the date helper, documents the existing %not_in%
-arguments, removes the invalid placeholder ORCID, and declares R >= 4.1.0 to
-match native pipes already used by load_shapefile. No date algorithm is changed.
+Set PATHTOOLS_NETWORK_TESTS=true for the optional installed-package MAP smoke test.
+Both walking/motorized downloads share a hard 90-second Rscript subprocess limit,
+with additional 20-second HTTP/GDAL limits. Default tests and CI are offline.
 
-
-## Recorded results (December 1, 2026)
-
-Validation ran on macOS arm64 with R 4.6.0. sf reported GEOS 3.15.0,
-GDAL 3.13.3, PROJ 9.9.0; terra reported GDAL 3.13.3, PROJ 9.8.1,
-GEOS 3.14.1. Package versions are recorded in the dependency CSV.
-
-| Check | Migration alone | Migration plus PR #32 |
-| --- | --- | --- |
-| Package installation (R CMD INSTALL) | PASS | PASS |
-| Installed spatial tests (R CMD check) | 107 passed; 0 failed; 0 warnings; 1 opt-in network test skipped | Same |
-| R CMD check --no-manual | 0 errors, 0 warnings, 1 NOTE | 0 errors, 0 warnings, 2 NOTEs |
-| Roxygen generation and DESCRIPTION/NAMESPACE/man drift | PASS | PASS |
-| Rd syntax, cross-references, usage and code/documentation consistency | PASS | PASS |
-| pkgdown full site build and problem check | PASS | PASS |
-| CHIRPS local fixture/path tests (tests/rainfall.R) | Not included in this branch | PASS, exit 0, also run by R CMD check |
-
-The standalone NOTE is the pre-existing nonstandard-evaluation `year` binding
-in cmc_to_month. Combined validation adds PR #32's NEWS.md parse NOTE:
-"No news entries found." Neither is a migration-path failure. No PDF manual
-was built because pdflatex is unavailable. Source/Rd and rendered HTML checks
-passed. No Linux/Windows local execution was performed; those platforms are in CI.
-
-The optional MAP network smoke test passed for BOTH walking and motorized
-nominal-2019 surfaces, using a tiny Nairobi bounding box, within the shared
-90-second subprocess limit. Offline MAP argument/class tests also passed.
-A hard-dependency-only library (plus testthat) loaded PATHtools and passed the
-core fixture suite with malariaAtlas absent; the downloader returned its explicit
-installation instruction. rgdal, rgeos and maptools were absent from that library.
-Public formals for all three migrated functions were compared with the original
-checkout and are identical.
-
-Combined validation used a detached checkout at /tmp/PATHtools-spatial-chirps
-with PR #32 commit f91d804e90275789ece3bf389e9b1fd564071787 applied without
-committing or merging it into this branch or main. Its v3 default, rnl/sat methods,
-and explicit v2 paths and results passed its local tests. A .Rbuildignore rule now
-excludes the .git pointer file that R otherwise includes from linked worktrees.
-The migration branch contains no changes to R/rainfall.R, README.md,
-man/daily_rainfall.Rd or PR #32's tests/rainfall.R.
-
-Reproduction with development dependencies installed:
-
-```r
-roxygen2::roxygenise()
-devtools::test() # routine offline suite
-rcmdcheck::rcmdcheck(args = "--no-manual")
-pkgdown::build_site()
-# Optional, for an installed package:
-Sys.setenv(PATHTOOLS_NETWORK_TESTS = "true")
-# Run tests/testthat/test-friction-surface.R with testthat.
-```
+Package-check metadata fixes from the first stage declare existing lubridate/pipe
+usage, document the existing %not_in% arguments, remove an invalid placeholder
+ORCID and declare R >= 4.1.0 to match existing native pipes. No date algorithm is
+rewritten. .Rbuildignore excludes linked-worktree .git pointer files.

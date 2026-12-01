@@ -13,17 +13,16 @@ BugReports: https://github.com/PATH-Global-Health/PATHtools/issues
 Imports: 
     doSNOW,
     dplyr,
-    exactextractr (>= 0.8.2),
     foreach,
-    gdistance (>= 1.6.4),
     ggplot2,
     glue,
     httr,
+    igraph (>= 2.0.0),
     lubridate,
+    methods,
     parallel,
     pins,
     purrr,
-    raster (>= 3.6-26),
     scales,
     sf (>= 1.0-0),
     snow,
@@ -36,6 +35,10 @@ Depends:
     R (>= 4.1.0)
 LazyData: true
 Suggests:
+    exactextractr (>= 0.10.1),
+    gdistance (>= 1.6.5),
+    raster (>= 3.6-26),
+    sp (>= 2.1-0),
     malariaAtlas (>= 1.6.0),
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
