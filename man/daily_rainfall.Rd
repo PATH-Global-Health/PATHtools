@@ -12,6 +12,7 @@ daily_rainfall(
   long = FALSE,
   verbose = TRUE,
   pop_weight = FALSE,
+  population_raster = NULL,
   version = "3",
   daily_method = "rnl"
 )
@@ -29,7 +30,13 @@ daily_rainfall(
 
 \item{verbose}{TRUE/FALSE Print progress messages?}
 
-\item{pop_weight}{TRUE/FALSE Should values be weighted based on WorldPop population estimates? Default is FALSE}
+\item{pop_weight}{TRUE/FALSE: weight by population? Default is FALSE.}
+
+\item{population_raster}{Optional population-count SpatRaster, compatible
+RasterLayer, or raster file. Used only with pop_weight = TRUE. When NULL,
+download the public WorldPop 2020 1 km mosaic once (about 870 MB) and cache
+it in tools::R_user_dir("PATHtools", "cache"). An explicit raster avoids
+that download and lets callers select the population product/year.}
 
 \item{version}{CHIRPS version, either "3" (default) or "2".}
 
@@ -50,4 +57,8 @@ ERA5 (rnl) or IMERG (sat). These methods can produce different daily timing.
 Version 3 also changes the underlying rainfall estimates; use \code{version = "2"}
 to reproduce analyses based on version 2. Do not mix versions in a time series.
 See \url{https://www.chc.ucsb.edu/data/chirps3} for product details.
+
+Named summaries use exact polygon coverage. Population weighting supports
+mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
+receive date-and-summary column names; long output adds a summary column.
 }

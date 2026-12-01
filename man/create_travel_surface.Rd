@@ -19,40 +19,65 @@ create_travel_surface(
   parallel = TRUE,
   cores = floor(parallel::detectCores()/2),
   check_existing = FALSE,
-  overwrite = FALSE
+  overwrite = FALSE,
+  output_class = "terra"
 )
 }
 \arguments{
-\item{friction_surface}{A raster containing the travel cost per pixel.}
+\item{friction_surface}{Single-layer SpatRaster, RasterLayer, or raster file.
+Costs must be positive time per meter (MAP friction is minutes per meter).
+NA cells are barriers. Projected inputs are resampled to WGS84 using bilinear
+interpolation; WGS84 grids retain their alignment and values.}
 
-\item{points}{A dataframe containing fields for LABEL, X, and Y for point-level features.}
+\item{points}{Data frame or CSV file with coordinates in WGS84 longitude/latitude.}
 
-\item{extent_file}{A raster or shapefile used to define extent of points and friction surface.}
+\item{extent_file}{Raster, sf/Spatial polygon, or vector/raster file defining
+the crop extent. NA (default) uses the full friction surface.}
 
-\item{id_col}{A character string corresponding to the column in points dataframe for LABEL field.}
+\item{id_col}{Column containing unique identifiers for individual surfaces.}
 
-\item{x_col}{A character string corresponding to the column in points dataframe for x coordinate field.}
+\item{x_col}{Column containing longitude (exact name).}
 
-\item{y_col}{A character string corresponding to the column in points dataframe for y coordinate field.}
+\item{y_col}{Column containing latitude (exact name).}
 
-\item{clip_flag}{TRUE/FALSE: Should the friction surface extent be clipped?}
+\item{clip_flag}{Use the exact polygon bounding box if TRUE. Otherwise expand
+x bounds by 0.5 percent and y bounds by 1 percent of their absolute values,
+preserving the historical padding. Cropping does not mask to the polygon.}
 
-\item{transition_matrix_exists_flag}{TRUE/FALSE: Has the already been constructed, must be in output_dir.}
+\item{transition_matrix_exists_flag}{Read HF.T.GC.rds from output_dir. Its grid
+must match the cropped friction. Only reuse with unchanged friction values.}
 
-\item{save_transition_matrix}{TRUE/FALSE: Save transition matrix object? Useful for large areas.}
+\item{save_transition_matrix}{Save HF.T.rds and HF.T.GC.rds in output_dir.}
 
-\item{individual_surfaces}{TRUE/FALSE: Should individual travel surface be created for each point?}
+\item{individual_surfaces}{Write one TIFF per point instead of a combined raster.}
 
-\item{output_dir}{A character string for output directory (rasters and intermediate outputs).}
+\item{output_dir}{Output directory; NA returns a combined surface in memory.
+Required for individual surfaces or transition matrix files.}
 
-\item{parallel}{TRUE/FALSE: Should individual surfaces be created using parallel processing?}
+\item{parallel}{Use parallel workers for individual surfaces?}
 
-\item{cores}{an integer defining the number of CPU cores used for parallel processing}
+\item{cores}{Number of parallel workers.}
 
-\item{check_existing}{TRUE/FALSE: Should rasters with LABEL in the output_dir be ignored?}
+\item{check_existing}{Skip existing individual TIFFs (takes precedence over
+overwrite). Existing combined output is read and returned when TRUE.}
 
-\item{overwrite}{TRUE/FALSE: Should rasters in output_dir be overwritten?}
+\item{overwrite}{Allow replacement of this call's output files only.}
+
+\item{output_class}{"terra" (default) or "raster" for optional RasterLayer compatibility.}
+}
+\value{
+A SpatRaster (or explicitly requested RasterLayer) for a combined surface, or invisibly NULL for individual
+surfaces written to disk. Travel times use the time unit of the friction
+input (minutes for MAP). Unreachable cells are Inf; source cells are zero.
 }
 \description{
 Create travel time surface(s)
+}
+\details{
+Uses terra neighbors and geodesic distances with an igraph shortest-path
+graph, reproducing gdistance's eight-neighbor reciprocal-mean conductance and
+geographic correction, including the source-cell friction contribution.
+New caches contain portable igraph graphs and numeric grid metadata; old
+TransitionLayer caches require optional gdistance to import. RasterLayer
+outputs require optional raster. Cached friction values must be unchanged.
 }

@@ -1,5 +1,6 @@
 # Run directly with Rscript tests/rainfall.R, or as part of R CMD check.
 if (file.exists(file.path("R", "rainfall.R"))) {
+  source(file.path("R", "polygon-summary.R"))
   source(file.path("R", "rainfall.R"))
 } else {
   library(PATHtools)
@@ -10,6 +11,9 @@ expect_error <- function(expr, pattern) {
   error <- tryCatch({ force(expr); NULL }, error = identity)
   stopifnot(inherits(error, "error"), grepl(pattern, conditionMessage(error)))
 }
+
+stopifnot(identical(names(formals(daily_rainfall))[1:8],
+  c("dates", "shapefile", "output_raster", "fun", "long", "verbose", "pop_weight", "population_raster")))
 
 dates <- as.Date(c("2022-12-31", "2023-01-01"))
 stopifnot(identical(formals(daily_rainfall)$version, "3"))
@@ -61,7 +65,9 @@ local({
   # Replace only URL resolution; cropping, NA handling and extraction stay real.
   rainfall <- daily_rainfall
   fixture_environment <- new.env(parent = environment(rainfall))
+  selections <- list()
   fixture_environment$.chirps_daily_paths <- function(dates, version, daily_method) {
+    selections[[length(selections) + 1L]] <<- c(version = version, daily_method = daily_method)
     paths[seq_along(dates)]
   }
   environment(rainfall) <- fixture_environment
@@ -83,4 +89,16 @@ local({
   stopifnot(nrow(single) == 2L, identical(single[[2]], c(2, 2)))
   legacy <- suppressMessages(rainfall(range, polygon, version = "2"))
   stopifnot(identical(legacy, wide))
+  stopifnot(identical(tail(selections, 1)[[1]][["version"]], "2"))
+  sat <- suppressMessages(rainfall(range, polygon, daily_method = "sat"))
+  stopifnot(identical(sat, wide), identical(tail(selections, 1)[[1]][["daily_method"]], "sat"))
+
+  population <- r[[1]]
+  terra::values(population) <- c(1, 3, NA, 2)
+  # Preserve main's eighth positional argument, population_raster, from PR #33.
+  weighted <- suppressMessages(rainfall(range, polygon, FALSE, "mean", FALSE, TRUE, TRUE, population))
+  stopifnot(isTRUE(all.equal(weighted[[2]], 1.75)), isTRUE(all.equal(weighted[[3]], 3.5)))
+  weighted_v2 <- suppressMessages(rainfall(range, polygon, pop_weight = TRUE,
+                           population_raster = population, version = "2"))
+  stopifnot(identical(weighted_v2, weighted))
 })

@@ -7,17 +7,26 @@
 adjust_pop_by_shp(input_raster, ref_shp, col_name, output_class = "terra")
 }
 \arguments{
-\item{input_raster}{A SpatRaster (or RasterLayer) objects that will be adjusted such that the areal sums match the target column in ref_shp.}
+\item{input_raster}{A single-layer SpatRaster or RasterLayer of nonnegative
+population counts. NA cells remain NA.}
 
-\item{ref_shp}{A sf polygon object.}
+\item{ref_shp}{An sf polygon object. Transformed to the raster CRS.}
 
-\item{col_name}{A character string the identifies which column in ref_shp will be used to scale input_raster (this column must have numerical values and should not contain NAs).}
+\item{col_name}{Name of the numeric target population column; finite,
+nonnegative values are required.}
 
-\item{output_class}{Either "terra" (default) or "raster".}
+\item{output_class}{Either "terra" (default) or "raster" (RasterLayer compatibility).}
 }
 \value{
-a SpatRaster (or RasterLayer if output_class == "raster") object
+A SpatRaster or RasterLayer on the unchanged input grid. Cells outside
+the reference polygons are NA. Zero population can only be scaled to zero.
 }
 \description{
 Adjust population raster to match values from shapefile
+}
+\details{
+Uses exact areal sums and center-cell rasterization of scaling ratios.
+Polygons must not overlap. If boundaries sharing raster cells prevent the
+adjusted exact sums from matching targets, an error requests a finer grid
+or aligned boundaries rather than returning incorrect totals.
 }
