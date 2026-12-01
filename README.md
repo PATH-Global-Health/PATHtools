@@ -35,7 +35,45 @@ plot(shp)
 load_shapefile(country = "Nigeria", admin_level = 1, download = TRUE)
 ```
 
-### Daily rainfall
+### Daily and monthly rainfall
+
+`rainfall()` reads native CHIRPS daily or monthly surfaces. Monthly requests
+read the existing monthly product directly, without downloading daily data.
+Use `region = "africa"` for the Africa monthly subset or leave the default
+`region = "global"`. Both use a 0.05-degree grid (approximately 5 km).
+
+``` r
+# One polygon summary per month; dates must cover complete calendar months.
+monthly <- rainfall(c("2022-01-01", "2024-12-31"), shp,
+                    interval = "monthly", region = "africa")
+
+# Average monthly rainfall depth across each polygon, in mm/month.
+monthly_mean <- rainfall(c("2022-01-01", "2024-12-31"), shp,
+                         interval = "monthly", region = "africa",
+                         fun = "mean", long = TRUE)
+
+# Read a complete Africa monthly surface and save it locally.
+africa <- rainfall(c("2022-01-01", "2022-01-31"), interval = "monthly",
+                   region = "africa", output_raster = TRUE)
+terra::writeRaster(africa, "africa-2022-01.tif", overwrite = FALSE)
+```
+
+The new `rainfall()` function defaults to `fun = "sum"`: an exact-coverage-weighted
+sum of cell values **within each polygon**, independently for each day or month.
+Use `fun = "mean"` for average rainfall depth over a polygon. Monthly layers
+already contain monthly totals in mm/month; `fun` never sums across dates.
+Population weighting, multiple summaries, wide/long tables and raster outputs
+use the same extraction code for both intervals. Monthly dates label the first
+day of each month. NoData (`-9999`) is excluded.
+
+Monthly requests support `version = "3"` (default) and explicit `version = "2"`;
+`daily_method` does not affect monthly data. Missing/unpublished months cause an
+error rather than silently omitting months or switching products. Native monthly
+v3 TIFFs are listed at UCSB's [Africa monthly endpoint](https://data.chc.ucsb.edu/products/CHIRPS/v3.0/monthly/africa/tifs/).
+
+`daily_rainfall()` remains compatible with existing calls, including its
+historical `fun = "mean"` default. New daily calls can also use
+`rainfall(dates, shp, interval = "daily")`, whose default summary is `sum`.
 
 `daily_rainfall()` defaults to final CHIRPS v3 at 0.05-degree resolution.
 The default `rnl` product uses ERA5 to distribute pentadal totals among days;

@@ -1,5 +1,13 @@
 # PATHtools 0.1.0
 
+* Add `rainfall()` for daily and native monthly CHIRPS surfaces, including the
+  Africa monthly subset. The new function defaults to polygon `fun = "sum"`;
+  `daily_rainfall()` preserves its signature and historical mean default.
+  Monthly queries require complete months and label outputs by month start.
+  Both versions 3 and 2, raster output, population weighting and wide/long
+  summaries are supported without additional dependencies.
+* Transform rainfall cropping polygons to each raster's CRS and honor `verbose`.
+
 * `daily_rainfall()` now defaults to final CHIRPS v3 with ERA5-based daily
   disaggregation (`daily_method = "rnl"`). Use `daily_method = "sat"` for
   IMERG-based disaggregation, or `version = "2"` to retain CHIRPS v2.
