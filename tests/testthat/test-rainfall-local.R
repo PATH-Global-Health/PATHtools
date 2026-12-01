@@ -6,8 +6,6 @@ test_that("rainfall summaries preserve shape, weighting and local NoData behavio
   for (i in 1:2) terra::writeRaster(r[[i]], paths[i], overwrite = TRUE)
   s <- polygon_fixture(r); s$id <- "area"
   population <- r[[1]]; terra::values(population) <- c(1, 3, NA, 2)
-  testthat::local_mocked_bindings(
-    board_url = function(...) NULL, pin_read = function(...) population, .package = "pins")
   # The existing downloader builds URLs internally. Replace only raster opening.
   original_rast <- terra::rast
   local_mocked_bindings(rast = function(x, ...) {
@@ -23,11 +21,11 @@ test_that("rainfall summaries preserve shape, weighting and local NoData behavio
   expect_equal(unlist(wide[2:3], use.names = FALSE), c(2, 4))
   single <- suppressMessages(daily_rainfall(rep(dates[1], 2), s))
   expect_identical(names(single), c("id", "chirps_2022-01-01"))
-  weighted <- suppressMessages(daily_rainfall(dates, s, pop_weight = TRUE))
+  weighted <- suppressMessages(daily_rainfall(dates, s, pop_weight = TRUE, population_raster = population))
   expect_equal(unlist(weighted[2:3], use.names = FALSE), c(1.75, 3.5))
-  total <- suppressMessages(daily_rainfall(dates, s, pop_weight = TRUE, fun = "sum"))
+  total <- suppressMessages(daily_rainfall(dates, s, pop_weight = TRUE, population_raster = population, fun = "sum"))
   expect_equal(unlist(total[2:3], use.names = FALSE), c(7, 14))
-  long <- suppressMessages(daily_rainfall(dates, s, pop_weight = TRUE, long = TRUE))
+  long <- suppressMessages(daily_rainfall(dates, s, pop_weight = TRUE, population_raster = population, long = TRUE))
   expect_identical(long$date, as.Date(dates))
   expect_equal(long$rainfall, c(1.75, 3.5))
   fractions <- suppressMessages(daily_rainfall(dates, s, fun = "frac"))

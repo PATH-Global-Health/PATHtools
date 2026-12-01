@@ -21,14 +21,13 @@ Imports:
     lubridate,
     methods,
     parallel,
-    pins,
     purrr,
     scales,
     sf (>= 1.0-0),
     snow,
     stringi,
     stringr,
-    terra (>= 1.7-29),
+    terra (>= 1.9-50),
     tibble,
     tidyr
 Depends: 

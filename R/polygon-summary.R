@@ -19,9 +19,6 @@
     }
     out <- terra::zonal(x, polygons, fun = operation, exact = TRUE, na.rm = TRUE, w = w)
     if (operation == "sum") out[] <- lapply(out, function(x) replace(x, is.na(x), 0))
-    if (operation %in% c("min", "max")) {
-      out[] <- lapply(out, function(x) replace(x, is.infinite(x), NA_real_))
-    }
     return(out)
   }
   supported <- c("sum", "count", "mean", "min", "max", "median", "mode", "majority",
@@ -38,6 +35,7 @@
   rows <- lapply(seq_len(nrow(polygons)), function(i) {
     if (is.function(fun)) {
       x <- terra::extract(r, polygons[i, ], exact = TRUE, cells = TRUE)
+      x$fraction <- .coverage_fraction(x$fraction)
       x <- x[!is.na(x$fraction) & x$fraction > 0, , drop = FALSE]
       values <- x[, seq_len(terra::nlyr(r)) + 1L, drop = FALSE]
       if (ncol(values) == 1L) values <- values[[1]]
@@ -47,6 +45,7 @@
     result <- list()
     for (layer in seq_len(terra::nlyr(r))) {
       x <- terra::extract(r[[layer]], polygons[i, ], exact = TRUE, cells = TRUE)
+      x$fraction <- .coverage_fraction(x$fraction)
       valid <- !is.na(x[[2]]) & !is.na(x$fraction) & x$fraction > 0
       v <- x[[2]][valid]; coverage <- x$fraction[valid]
       w <- if (is.null(weights)) NULL else if (!any(valid)) numeric() else terra::extract(weights, x$cell[valid])[, 1]
@@ -121,4 +120,10 @@
   positions <- ((seq_len(n) - 1) * frequency + (n - 1) * c(0, utils::head(cumsum(frequency), -1))) /
     ((n - 1) * count)
   stats::approx(positions, categories, xout = .5, ties = "ordered")$y
+}
+
+
+# Match exactextractr's float32 coverage, including how near-ties are resolved.
+.coverage_fraction <- function(x) {
+  readBin(writeBin(as.double(x), raw(), size = 4L), what = "double", n = length(x), size = 4L)
 }

@@ -17,13 +17,14 @@ compatibility/reference-test packages.
 | gdistance | Imports, transition/geoCorrection/accCost | Suggests only to import old TransitionLayer caches and validate equivalence in tests. Not used to compute new surfaces. |
 | exactextractr | Imports, areal summaries | Suggests only as an independent test oracle. No production calls remain. |
 | sf | Imports | Vector reads, transformations and CRS comparisons. |
-| terra | Imports | Raster I/O, grids, adjacency, geodesic distances and exact polygon coverage/summaries. |
+| terra | Imports >= 1.9-50 | Tested API floor for raster I/O, grids, adjacency, geodesic distances and exact weighted polygon summaries. |
 | igraph | Previously transitive through gdistance | Imports >= 2.0.0; graph storage and Dijkstra shortest paths. |
 | malariaAtlas | Imports, obsolete surface API | Suggests >= 1.6.0, needed only for MAP downloads through dataset_id. |
-| fs | Imports, path construction | Direct dependency removed; base file.path suffices. May remain transitively through other packages. |
+| fs | Imports, path construction | Direct dependency removed; base file.path suffices. |
+| pins | Imports, population input | Removed; the legacy population pin is replaced by the approved public 2020 source and explicit native input. |
 
 Remaining direct hard dependencies are doSNOW, dplyr, foreach, ggplot2, glue,
-httr, igraph, lubridate, methods, parallel, pins, purrr, scales, sf, snow,
+httr, igraph, lubridate, methods, parallel, purrr, scales, sf, snow,
 stringi, stringr, terra, tibble and tidyr. sf/terra continue to require system
 GDAL/PROJ/GEOS libraries; the retired R wrappers are not needed to use them.
 
@@ -128,11 +129,40 @@ majority, minority, variety, variance, stdev, coefficient_of_variation, frac,
 weighted_sum, weighted_mean, weighted_variance, weighted_stdev and weighted_frac.
 The tests compare these to exactextractr, including partial cells, distinct
 categories across layers, ties, all-NoData/outside polygons, zero/missing weights
-and custom functions. Named statistics ignore missing values; missing population
+and custom functions. Advanced summaries retain the former float32 coverage
+rounding so categorical near-ties resolve the same way. Named statistics ignore missing values; missing population
 weights become zero. Variance is population variance. Mode ties choose the larger
 value; minority ties choose the smaller. Median uses the same weighted type-7
 interpolation definition. quantile probabilities were never exposed by
- daily_rainfall's arguments and are not added here.
+daily_rainfall's arguments and are not added here.
+
+The old public global-pop pin serialized a RasterLayer pointing to a machine-local
+file named ppp_2020_1km_Aggregated_optim.tif, although its metadata said 2021. The
+alternate global-pop-terra pin does not deserialize with current terra. Neither
+pin is used by production code now. Existing public board assets are retained for
+legacy consumers; they are not runtime dependencies.
+
+At the user's direction, population weighting now defaults to the public WorldPop
+2020 1 km mosaic at:
+https://data.worldpop.org/GIS/Population/Global_2000_2020/2020/0_Mosaicked/ppp_2020_1km_Aggregated.tif
+
+The first use downloads about 870 MB into tools::R_user_dir("PATHtools", "cache").
+Later calls reuse that local file. The server did not support range reads in the
+validated environment, so opening it as a remote streaming raster was unsuitable.
+Downloads are written to a temporary file, checked before atomic publication, and
+cleaned up on errors; nonzero download status is rejected. The download temporarily
+allows at least 1800 seconds and restores the caller's timeout afterward.
+
+Call daily_rainfall(..., pop_weight = TRUE, population_raster = my_raster) to use a
+SpatRaster, compatible RasterLayer or local file instead, choose another population
+product/year, and avoid the default download. All existing positional arguments
+are preserved; population_raster is appended and should be passed by name. In the
+combined PR #32 checkout it follows version/daily_method, preserving their order.
+The existing bilinear resampling onto the rainfall grid is preserved.
+
+The original machine-local optimized file is unavailable, so pixel identity with
+that unavailable local copy cannot be established. The default explicitly selects the public
+2020 product rather than silently treating the old pin's 2021 label as evidence.
 
 Single-day rainfall summaries now retain their proper tabular shape.
 Categorical/multiple summaries get date-and-summary column names; long output
@@ -167,7 +197,10 @@ cmc_to_month NSE year NOTE is outside this migration and remains unchanged.
 
 Set PATHTOOLS_NETWORK_TESTS=true for the optional installed-package MAP smoke test.
 Both walking/motorized downloads share a hard 90-second Rscript subprocess limit,
-with additional 20-second HTTP/GDAL limits. Default tests and CI are offline.
+with additional 20-second HTTP/GDAL limits. A separate PATHTOOLS_WORLDPOP_NETWORK_TESTS=true smoke test explicitly opts into
+the full 870 MB download, with a hard 300-second subprocess limit. It checks the
+18720 by 43200 grid, 1/120-degree resolution and a populated Nairobi cell.
+Default tests and CI are offline.
 
 Package-check metadata fixes from the first stage declare existing lubridate/pipe
 usage, document the existing %not_in% arguments, remove an invalid placeholder

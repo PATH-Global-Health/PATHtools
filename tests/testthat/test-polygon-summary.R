@@ -78,3 +78,17 @@ test_that("advanced summaries work without a legacy backend", {
   expect_equal(.polygon_summary(r, s, "weighted_variance", w)[[1]], 4)
   expect_equal(.polygon_summary(r, s, "weighted_stdev", w)[[1]], 2)
 })
+
+
+test_that("categorical near-ties retain the former coverage rounding", {
+  r <- terra::rast(nrows = 1, ncols = 2, xmin = 0, xmax = 2, ymin = 0, ymax = 1,
+                   vals = c(1, 2), crs = "EPSG:3857")
+  s <- sf::st_as_sf(terra::as.polygons(terra::ext(.49999999, 1.5, 0, 1), crs = terra::crs(r)))
+  expect_equal(.polygon_summary(r, s, "mode")[[1]], 2)
+  expect_equal(.polygon_summary(r, s, "majority")[[1]], 2)
+  expect_equal(.polygon_summary(r, s, "minority")[[1]], 1)
+  expect_equal(.polygon_summary(r, s, "median")[[1]], 1.5)
+  terra::values(r) <- Inf
+  expect_equal(.polygon_summary(r, s, "min")[[1]], Inf)
+  expect_equal(.polygon_summary(r, s, "max")[[1]], Inf)
+})

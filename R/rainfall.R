@@ -6,7 +6,12 @@
 #' @param fun A character string containing the aggregation function, default is "mean".
 #' @param long TRUE/FALSE Should the output be in "long" format? Default is FALSE.
 #' @param verbose TRUE/FALSE Print progress messages?
-#' @param pop_weight TRUE/FALSE Should vaulues be weighted based on WorldPop population estimates? Default is FALSE
+#' @param pop_weight TRUE/FALSE: weight by population? Default is FALSE.
+#' @param population_raster Optional population-count SpatRaster, compatible
+#'   RasterLayer, or raster file. Used only with pop_weight = TRUE. When NULL,
+#'   download the public WorldPop 2020 1 km mosaic once (about 870 MB) and cache
+#'   it in tools::R_user_dir("PATHtools", "cache"). An explicit raster avoids
+#'   that download and lets callers select the population product/year.
 #'
 #' @importFrom dplyr bind_cols contains mutate
 #' @importFrom sf st_drop_geometry
@@ -14,7 +19,6 @@
 #' @importFrom terra rast subst vect crop resample
 #' @importFrom tibble as_tibble
 #' @importFrom tidyr pivot_longer
-#' @importFrom pins board_url pin_read
 #'
 #' @details Named summaries use exact polygon coverage. Population weighting supports
 #'   mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
@@ -22,7 +26,7 @@
 #' @return A tibble containing extracted values along with any columns from 'shapefile'. If output_raster is TRUE then a SpatRaster object is returned.
 #' @export
 #'
-daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean", long = FALSE, verbose = TRUE, pop_weight = FALSE) {
+daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean", long = FALSE, verbose = TRUE, pop_weight = FALSE, population_raster = NULL) {
   # Adapted from 'chirps' package
   # https://github.com/ropensci/chirps/blob/master/R/internal_functions.R
 
@@ -73,9 +77,7 @@ daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean"
     # vv <- terra::extract(r, v, fun = fun)[,-1]
     if(pop_weight == TRUE) {
       message("Weighting by population...")
-      # Load pop raster from pinned dataset
-      b <- pins::board_url("https://PATH-Global-Health.github.io/PATHtools/pins-board/")
-      pr <- pins::pin_read(b, "global-pop")
+      pr <- if (is.null(population_raster)) .worldpop_raster() else population_raster
       if (!inherits(pr, "SpatRaster")) pr <- terra::rast(pr)
       pr <- terra::resample(terra::crop(pr, v, mask = T), r)
 
