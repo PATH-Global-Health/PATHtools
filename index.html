@@ -85,18 +85,36 @@
 </h1>
 <p>load_shapefile(country = “Nigeria”, admin_level = 1, download = TRUE)</p>
 <pre><code>
-### Daily rainfall
+### Daily and monthly rainfall
 
-`daily_rainfall()` defaults to final CHIRPS v3 at 0.05-degree resolution.
-The default `rnl` product uses ERA5 to distribute pentadal totals among days;
-`sat` uses IMERG. Both support 2022–2024; `rnl` starts in 1981 and `sat` in 1998.
-Values are daily precipitation totals in millimeters.
+`rainfall()` reads native CHIRPS daily or monthly surfaces. Monthly requests
+read the existing monthly product directly, without downloading daily data.
+Use `region = "africa"` for the Africa monthly subset or leave the default
+`region = "global"`. Both use a 0.05-degree grid (approximately 5 km).
 
 ``` r
-dates &lt;- c("2022-01-01", "2022-01-31")
-rain &lt;- daily_rainfall(dates, shp)                       # CHIRPS v3 rnl
-rain_sat &lt;- daily_rainfall(dates, shp, daily_method = "sat")
-rain_v2 &lt;- daily_rainfall(dates, shp, version = "2")     # CHIRPS v2</code></pre>
+# One polygon summary per month; dates must cover complete calendar months.
+monthly &lt;- rainfall(c("2022-01-01", "2024-12-31"), shp,
+                    interval = "monthly", region = "africa")
+
+# Average monthly rainfall depth across each polygon, in mm/month.
+monthly_mean &lt;- rainfall(c("2022-01-01", "2024-12-31"), shp,
+                         interval = "monthly", region = "africa",
+                         fun = "mean", long = TRUE)
+
+# Read a complete Africa monthly surface and save it locally.
+africa &lt;- rainfall(c("2022-01-01", "2022-01-31"), interval = "monthly",
+                   region = "africa", output_raster = TRUE)
+terra::writeRaster(africa, "africa-2022-01.tif", overwrite = FALSE)</code></pre>
+<p>The new <code><a href="reference/rainfall.html">rainfall()</a></code> function defaults to <code>fun = "sum"</code>: an exact-coverage-weighted sum of cell values <strong>within each polygon</strong>, independently for each day or month. Use <code>fun = "mean"</code> for average rainfall depth over a polygon. Monthly layers already contain monthly totals in mm/month; <code>fun</code> never sums across dates. Population weighting, multiple summaries, wide/long tables and raster outputs use the same extraction code for both intervals. Monthly dates label the first day of each month. NoData (<code>-9999</code>) is excluded.</p>
+<p>Monthly requests support <code>version = "3"</code> (default) and explicit <code>version = "2"</code>; <code>daily_method</code> does not affect monthly data. Missing/unpublished months cause an error rather than silently omitting months or switching products. Native monthly v3 TIFFs are listed at UCSB’s <a href="https://data.chc.ucsb.edu/products/CHIRPS/v3.0/monthly/africa/tifs/" class="external-link">Africa monthly endpoint</a>.</p>
+<p><code><a href="reference/daily_rainfall.html">daily_rainfall()</a></code> remains compatible with existing calls, including its historical <code>fun = "mean"</code> default. New daily calls can also use <code>rainfall(dates, shp, interval = "daily")</code>, whose default summary is <code>sum</code>.</p>
+<p><code><a href="reference/daily_rainfall.html">daily_rainfall()</a></code> defaults to final CHIRPS v3 at 0.05-degree resolution. The default <code>rnl</code> product uses ERA5 to distribute pentadal totals among days; <code>sat</code> uses IMERG. Both support 2022–2024; <code>rnl</code> starts in 1981 and <code>sat</code> in 1998. Values are daily precipitation totals in millimeters.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">dates</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"2022-01-01"</span>, <span class="st">"2022-01-31"</span><span class="op">)</span></span>
+<span><span class="va">rain</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/daily_rainfall.html">daily_rainfall</a></span><span class="op">(</span><span class="va">dates</span>, <span class="va">shp</span><span class="op">)</span>                       <span class="co"># CHIRPS v3 rnl</span></span>
+<span><span class="va">rain_sat</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/daily_rainfall.html">daily_rainfall</a></span><span class="op">(</span><span class="va">dates</span>, <span class="va">shp</span>, daily_method <span class="op">=</span> <span class="st">"sat"</span><span class="op">)</span></span>
+<span><span class="va">rain_v2</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/daily_rainfall.html">daily_rainfall</a></span><span class="op">(</span><span class="va">dates</span>, <span class="va">shp</span>, version <span class="op">=</span> <span class="st">"2"</span><span class="op">)</span>     <span class="co"># CHIRPS v2</span></span></code></pre></div>
 <p>Cropping, polygon summaries, population weighting, long-format tables, and <code>output_raster = TRUE</code> remain available. Version 3 changes the underlying rainfall estimates, so use one version consistently throughout an analysis. The v3 daily TIFFs are not cloud-optimized and may require more remote reading than v2 COGs. See the <a href="https://www.chc.ucsb.edu/data/chirps3" class="external-link">CHIRPS v3 documentation</a> and <a href="https://data.chc.ucsb.edu/products/CHIRPS/v3.0/daily/readme.txt" class="external-link">daily product notes</a>.</p>
 <div class="section level2">
 <h2 id="contributing">Contributing<a class="anchor" aria-label="anchor" href="#contributing"></a>

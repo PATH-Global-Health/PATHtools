@@ -29,6 +29,8 @@
   : Convert data into Century-Month Code system
 - [`path_palette()`](https://path-global-health.github.io/PATHtools/reference/path_palette.md)
   : Generating PATH color palettes based on user inputs
+- [`rainfall()`](https://path-global-health.github.io/PATHtools/reference/rainfall.md)
+  : Daily or monthly CHIRPS rainfall
 - [`scale_color_path_d()`](https://path-global-health.github.io/PATHtools/reference/scale_color_path_d.md)
   [`scale_fill_path_d()`](https://path-global-health.github.io/PATHtools/reference/scale_color_path_d.md)
   [`scale_color_path_c()`](https://path-global-health.github.io/PATHtools/reference/scale_color_path_d.md)
