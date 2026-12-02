@@ -54,7 +54,11 @@ and return rasters or exact polygon summaries.</p>
 <span>  population_raster <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  version <span class="op">=</span> <span class="st">"3"</span>,</span>
 <span>  daily_method <span class="op">=</span> <span class="st">"rnl"</span>,</span>
-<span>  region <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"global"</span>, <span class="st">"africa"</span><span class="op">)</span></span>
+<span>  region <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"global"</span>, <span class="st">"africa"</span><span class="op">)</span>,</span>
+<span>  access <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"download"</span>, <span class="st">"remote"</span><span class="op">)</span>,</span>
+<span>  cache_dir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu">tools</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">R_user_dir</a></span><span class="op">(</span><span class="st">"PATHtools"</span>, <span class="st">"cache"</span><span class="op">)</span>, <span class="st">"chirps"</span><span class="op">)</span>,</span>
+<span>  timeout <span class="op">=</span> <span class="fl">120</span>,</span>
+<span>  retries <span class="op">=</span> <span class="fl">3</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -120,6 +124,28 @@ Ignored for version 2.</p></dd>
 <dd><p>Either "global" (default) or "africa". The Africa domain is
 available for monthly requests only.</p></dd>
 
+
+<dt id="arg-access">access<a class="anchor" aria-label="anchor" href="#arg-access"></a></dt>
+<dd><p>File access mode: "download" (default) downloads and caches
+complete native files before terra reads them; "remote" streams through
+GDAL /vsicurl/ without using the cache.</p></dd>
+
+
+<dt id="arg-cache-dir">cache_dir<a class="anchor" aria-label="anchor" href="#arg-cache-dir"></a></dt>
+<dd><p>Persistent CHIRPS cache directory, defaulting to a chirps
+subdirectory of tools::R_user_dir("PATHtools", "cache").</p></dd>
+
+
+<dt id="arg-timeout">timeout<a class="anchor" aria-label="anchor" href="#arg-timeout"></a></dt>
+<dd><p>Positive per-attempt HTTP timeout in seconds (default 120).
+Connection establishment is limited to the smaller of 10 seconds and timeout.</p></dd>
+
+
+<dt id="arg-retries">retries<a class="anchor" aria-label="anchor" href="#arg-retries"></a></dt>
+<dd><p>Number of additional download attempts (0 to 10; default 3).
+Transient HTTP/transport errors, incomplete files and unreadable rasters
+use exponential backoff with jitter. Permanent HTTP errors fail immediately.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -142,6 +168,15 @@ not an average rainfall depth. NoData values (-9999) are excluded.</p>
 <p>Latest final months may not yet be published. Missing files produce an error;
 months are never silently skipped or substituted with another version.
 See <a href="https://www.chc.ucsb.edu/data/chirps3" class="external-link">https://www.chc.ucsb.edu/data/chirps3</a>.</p>
+<p>The default access = "download" uses a persistent file cache. Each native
+raster is downloaded with bounded HTTP timeouts and retries, checked for
+completeness and readability, and atomically finalized before use. Cached
+files are validated and reused without HTTP requests. Interrupted files are
+restarted on the next call; completed months are retained. Cache keys separate
+product versions, intervals, regions and relevant daily methods. Version 2's
+compressed Africa TIFFs remain compressed in the cache and are read locally.
+Use access = "remote" for the previous GDAL /vsicurl/ behavior; timeout and
+retries apply only to downloads. See <code><a href="daily_rainfall.html">daily_rainfall()</a></code> for retry details.</p>
     </div>
 
     <div class="section level2">
@@ -150,7 +185,8 @@ See <a href="https://www.chc.ucsb.edu/data/chirps3" class="external-link">https:
 <span class="r-in"><span><span class="va">monthly</span> <span class="op">&lt;-</span> <span class="fu">rainfall</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"2022-01-01"</span>, <span class="st">"2024-12-31"</span><span class="op">)</span>, <span class="va">shp</span>,</span></span>
 <span class="r-in"><span>                    interval <span class="op">=</span> <span class="st">"monthly"</span>, region <span class="op">=</span> <span class="st">"africa"</span>, fun <span class="op">=</span> <span class="st">"mean"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">africa</span> <span class="op">&lt;-</span> <span class="fu">rainfall</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"2022-01-01"</span>, <span class="st">"2022-01-31"</span><span class="op">)</span>, interval <span class="op">=</span> <span class="st">"monthly"</span>,</span></span>
-<span class="r-in"><span>                   region <span class="op">=</span> <span class="st">"africa"</span>, output_raster <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></span>
+<span class="r-in"><span>                   region <span class="op">=</span> <span class="st">"africa"</span>, output_raster <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
+<span class="r-in"><span>                   cache_dir <span class="op">=</span> <span class="st">"~/rainfall-cache"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">terra</span><span class="fu">::</span><span class="fu"><a href="https://rspatial.github.io/terra/reference/writeRaster.html" class="external-link">writeRaster</a></span><span class="op">(</span><span class="va">africa</span>, <span class="st">"africa-2022-01.tif"</span>, overwrite <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span> <span class="co"># }</span></span></span>
 </code></pre></div>

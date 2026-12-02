@@ -2,6 +2,18 @@
 
 ## PATHtools 0.1.0
 
+- [`rainfall()`](https://path-global-health.github.io/PATHtools/reference/rainfall.md)
+  and
+  [`daily_rainfall()`](https://path-global-health.github.io/PATHtools/reference/daily_rainfall.md)
+  now download native CHIRPS files into a persistent cache by default.
+  Set `access = "remote"` for GDAL streaming or choose `cache_dir`,
+  `timeout`, and `retries`. All previous argument positions and
+  extraction behavior are preserved. Complete cached files are reused;
+  interrupted transfers restart safely. Downloads check HTTP status,
+  available Content-Length, and full raster readability before atomic
+  finalization, with bounded retries/backoff and Retry-After support. No
+  dependencies are added.
+
 - Add
   [`rainfall()`](https://path-global-health.github.io/PATHtools/reference/rainfall.md)
   for daily and native monthly CHIRPS surfaces, including the Africa

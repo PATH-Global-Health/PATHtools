@@ -49,7 +49,11 @@
 <span>  pop_weight <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  population_raster <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  version <span class="op">=</span> <span class="st">"3"</span>,</span>
-<span>  daily_method <span class="op">=</span> <span class="st">"rnl"</span></span>
+<span>  daily_method <span class="op">=</span> <span class="st">"rnl"</span>,</span>
+<span>  access <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"download"</span>, <span class="st">"remote"</span><span class="op">)</span>,</span>
+<span>  cache_dir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu">tools</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/r/tools/userdir.html" class="external-link">R_user_dir</a></span><span class="op">(</span><span class="st">"PATHtools"</span>, <span class="st">"cache"</span><span class="op">)</span>, <span class="st">"chirps"</span><span class="op">)</span>,</span>
+<span>  timeout <span class="op">=</span> <span class="fl">120</span>,</span>
+<span>  retries <span class="op">=</span> <span class="fl">3</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -102,6 +106,28 @@ that download and lets callers select the population product/year.</p></dd>
 ERA5-based, available from 1981) or "sat" (IMERG-based, available from 1998).
 Ignored for version 2.</p></dd>
 
+
+<dt id="arg-access">access<a class="anchor" aria-label="anchor" href="#arg-access"></a></dt>
+<dd><p>File access mode: "download" (default) downloads and caches
+complete native files before terra reads them; "remote" streams through
+GDAL /vsicurl/ without using the cache.</p></dd>
+
+
+<dt id="arg-cache-dir">cache_dir<a class="anchor" aria-label="anchor" href="#arg-cache-dir"></a></dt>
+<dd><p>Persistent CHIRPS cache directory, defaulting to a chirps
+subdirectory of tools::R_user_dir("PATHtools", "cache").</p></dd>
+
+
+<dt id="arg-timeout">timeout<a class="anchor" aria-label="anchor" href="#arg-timeout"></a></dt>
+<dd><p>Positive per-attempt HTTP timeout in seconds (default 120).
+Connection establishment is limited to the smaller of 10 seconds and timeout.</p></dd>
+
+
+<dt id="arg-retries">retries<a class="anchor" aria-label="anchor" href="#arg-retries"></a></dt>
+<dd><p>Number of additional download attempts (0 to 10; default 3).
+Transient HTTP/transport errors, incomplete files and unreadable rasters
+use exponential backoff with jitter. Permanent HTTP errors fail immediately.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -115,6 +141,15 @@ ERA5 (rnl) or IMERG (sat). These methods can produce different daily timing.
 Version 3 also changes the underlying rainfall estimates; use <code>version = "2"</code>
 to reproduce analyses based on version 2. Do not mix versions in a time series.
 See <a href="https://www.chc.ucsb.edu/data/chirps3" class="external-link">https://www.chc.ucsb.edu/data/chirps3</a> for product details.</p>
+<p>Download mode reuses fully readable cached files without contacting the server.
+Cache paths distinguish version, interval, region and daily method where
+applicable. HTTP status and Content-Length (when supplied) are checked, then
+every raster block is read before atomic cache finalization. Interrupted files
+are never treated as completed entries. Rerunning resumes at the file level;
+partial files are restarted, not resumed with byte-range requests.
+Retry-After seconds and HTTP dates are respected. If the server asks for a
+delay longer than timeout, the call fails with an instruction to retry later.
+Download timeouts and retries do not control GDAL in remote mode.</p>
 <p>Named summaries use exact polygon coverage. Population weighting supports
 mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries
 receive date-and-summary column names; long output adds a summary column.</p>
