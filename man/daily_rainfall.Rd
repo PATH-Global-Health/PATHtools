@@ -14,7 +14,11 @@ daily_rainfall(
   pop_weight = FALSE,
   population_raster = NULL,
   version = "3",
-  daily_method = "rnl"
+  daily_method = "rnl",
+  access = c("download", "remote"),
+  cache_dir = file.path(tools::R_user_dir("PATHtools", "cache"), "chirps"),
+  timeout = 120,
+  retries = 3
 )
 }
 \arguments{
@@ -43,6 +47,20 @@ that download and lets callers select the population product/year.}
 \item{daily_method}{Daily disaggregation method for version 3: "rnl" (default,
 ERA5-based, available from 1981) or "sat" (IMERG-based, available from 1998).
 Ignored for version 2.}
+
+\item{access}{File access mode: "download" (default) downloads and caches
+complete native files before terra reads them; "remote" streams through
+GDAL /vsicurl/ without using the cache.}
+
+\item{cache_dir}{Persistent CHIRPS cache directory, defaulting to a chirps
+subdirectory of tools::R_user_dir("PATHtools", "cache").}
+
+\item{timeout}{Positive per-attempt HTTP timeout in seconds (default 120).
+Connection establishment is limited to the smaller of 10 seconds and timeout.}
+
+\item{retries}{Number of additional download attempts (0 to 10; default 3).
+Transient HTTP/transport errors, incomplete files and unreadable rasters
+use exponential backoff with jitter. Permanent HTTP errors fail immediately.}
 }
 \value{
 A tibble containing extracted values along with any columns from 'shapefile'. If output_raster is TRUE then a SpatRaster object is returned.
@@ -57,6 +75,16 @@ ERA5 (rnl) or IMERG (sat). These methods can produce different daily timing.
 Version 3 also changes the underlying rainfall estimates; use \code{version = "2"}
 to reproduce analyses based on version 2. Do not mix versions in a time series.
 See \url{https://www.chc.ucsb.edu/data/chirps3} for product details.
+
+Download mode reuses fully readable cached files without contacting the server.
+Cache paths distinguish version, interval, region and daily method where
+applicable. HTTP status and Content-Length (when supplied) are checked, then
+every raster block is read before atomic cache finalization. Interrupted files
+are never treated as completed entries. Rerunning resumes at the file level;
+partial files are restarted, not resumed with byte-range requests.
+Retry-After seconds and HTTP dates are respected. If the server asks for a
+delay longer than timeout, the call fails with an instruction to retry later.
+Download timeouts and retries do not control GDAL in remote mode.
 
 Named summaries use exact polygon coverage. Population weighting supports
 mean, sum, variance, stdev and frac. Fraction/categorical or multiple summaries

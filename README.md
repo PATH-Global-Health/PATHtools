@@ -42,6 +42,12 @@ read the existing monthly product directly, without downloading daily data.
 Use `region = "africa"` for the Africa monthly subset or leave the default
 `region = "global"`. Both use a 0.05-degree grid (approximately 5 km).
 
+Files now download over HTTP into a persistent cache before terra reads them.
+The default directory is `file.path(tools::R_user_dir("PATHtools", "cache"), "chirps")`;
+set `cache_dir` to choose another location. Repeating a request validates and
+reuses cached files without contacting UCSB. Each native monthly file is fetched
+once per cache entry; monthly totals are never derived from daily files.
+
 ``` r
 # One polygon summary per month; dates must cover complete calendar months.
 monthly <- rainfall(c("2022-01-01", "2024-12-31"), shp,
@@ -54,9 +60,28 @@ monthly_mean <- rainfall(c("2022-01-01", "2024-12-31"), shp,
 
 # Read a complete Africa monthly surface and save it locally.
 africa <- rainfall(c("2022-01-01", "2022-01-31"), interval = "monthly",
-                   region = "africa", output_raster = TRUE)
+                   region = "africa", output_raster = TRUE,
+                   cache_dir = "~/rainfall-cache", timeout = 120, retries = 3)
 terra::writeRaster(africa, "africa-2022-01.tif", overwrite = FALSE)
 ```
+
+Downloads use a connection timeout of at most 10 seconds and a total per-attempt
+`timeout` (default 120 seconds). `retries = 3` allows three additional attempts
+with exponential backoff and jitter for transient failures. HTTP 404 and other
+permanent errors stop immediately. `Retry-After` seconds or dates are respected;
+if the requested wait exceeds `timeout`, the function fails and asks you to retry
+later. Files must pass HTTP status, Content-Length (when present), and full raster
+read checks before atomic cache finalization. Compressed v2 Africa files remain
+compressed and are read locally. Cache paths distinguish product versions,
+intervals, regions, and daily methods where relevant.
+
+Rerunning resumes at the **file level**: completed files are reused, while failed
+partial transfers restart. A server outage or throttling can still prevent a
+download; failures identify the date/month and URL. Existing cache entries remain
+available offline. For the previous GDAL streaming behavior, explicitly use
+`access = "remote"` (download timeout/retry arguments do not control remote GDAL
+requests). Ordinary tests use local fixtures; live tests are opt-in with
+`PATHTOOLS_NETWORK_TESTS=true` and run in a time-limited subprocess.
 
 The new `rainfall()` function defaults to `fun = "sum"`: an exact-coverage-weighted
 sum of cell values **within each polygon**, independently for each day or month.

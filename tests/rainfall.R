@@ -1,6 +1,7 @@
 # Run directly with Rscript tests/rainfall.R, or as part of R CMD check.
 if (file.exists(file.path("R", "rainfall.R"))) {
   source(file.path("R", "polygon-summary.R"))
+  source(file.path("R", "rainfall-cache.R"))
   source(file.path("R", "rainfall.R"))
 } else {
   library(PATHtools)

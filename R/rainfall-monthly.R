@@ -32,6 +32,16 @@
 #' months are never silently skipped or substituted with another version.
 #' See <https://www.chc.ucsb.edu/data/chirps3>.
 #'
+#' The default access = "download" uses a persistent file cache. Each native
+#' raster is downloaded with bounded HTTP timeouts and retries, checked for
+#' completeness and readability, and atomically finalized before use. Cached
+#' files are validated and reused without HTTP requests. Interrupted files are
+#' restarted on the next call; completed months are retained. Cache keys separate
+#' product versions, intervals, regions and relevant daily methods. Version 2's
+#' compressed Africa TIFFs remain compressed in the cache and are read locally.
+#' Use access = "remote" for the previous GDAL /vsicurl/ behavior; timeout and
+#' retries apply only to downloads. See [daily_rainfall()] for retry details.
+#'
 #' @return A tibble with one summary per polygon and date (or month), or a
 #'   SpatRaster when output_raster = TRUE. Wide columns are named
 #'   chirps_YYYY-MM-DD; long output contains date and rainfall columns.
@@ -40,7 +50,8 @@
 #' monthly <- rainfall(c("2022-01-01", "2024-12-31"), shp,
 #'                     interval = "monthly", region = "africa", fun = "mean")
 #' africa <- rainfall(c("2022-01-01", "2022-01-31"), interval = "monthly",
-#'                    region = "africa", output_raster = TRUE)
+#'                    region = "africa", output_raster = TRUE,
+#'                    cache_dir = "~/rainfall-cache")
 #' terra::writeRaster(africa, "africa-2022-01.tif", overwrite = FALSE)
 #' }
 #' @export
@@ -48,13 +59,17 @@ rainfall <- function(dates, shapefile = NULL, interval = c("daily", "monthly"),
                      output_raster = FALSE, fun = "sum", long = FALSE,
                      verbose = TRUE, pop_weight = FALSE, population_raster = NULL,
                      version = "3", daily_method = "rnl",
-                     region = c("global", "africa")) {
+                     region = c("global", "africa"),
+                     access = c("download", "remote"),
+                     cache_dir = file.path(tools::R_user_dir("PATHtools", "cache"), "chirps"),
+                     timeout = 120, retries = 3) {
   interval <- match.arg(interval)
   region <- match.arg(region)
   if (interval == "daily") {
     if (region != "global") stop("'region = africa' is supported only for monthly rainfall.")
     return(daily_rainfall(dates, shapefile, output_raster, fun, long, verbose,
-                          pop_weight, population_raster, version, daily_method))
+                          pop_weight, population_raster, version, daily_method,
+                          access, cache_dir, timeout, retries))
   }
   if (length(dates) != 2L) stop("'dates' must contain a start and end date.")
   dates <- as.Date(dates)
@@ -65,7 +80,9 @@ rainfall <- function(dates, shapefile = NULL, interval = c("daily", "monthly"),
     stop("Monthly requests must start on the first day and end on the last day of a month.")
   }
   months <- seq.Date(dates[1], dates[2], by = "month")
+  if (is.null(shapefile) && !output_raster) stop("'shapefile' is required for polygon summaries.")
   paths <- .chirps_monthly_paths(months, version, region)
+  paths <- .chirps_access(paths, months, access, cache_dir, timeout, retries, verbose)
   .rainfall_extract(paths, months, shapefile, output_raster, fun, long, verbose,
                     pop_weight, population_raster)
 }

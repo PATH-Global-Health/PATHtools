@@ -16,7 +16,11 @@ rainfall(
   population_raster = NULL,
   version = "3",
   daily_method = "rnl",
-  region = c("global", "africa")
+  region = c("global", "africa"),
+  access = c("download", "remote"),
+  cache_dir = file.path(tools::R_user_dir("PATHtools", "cache"), "chirps"),
+  timeout = 120,
+  retries = 3
 )
 }
 \arguments{
@@ -54,6 +58,20 @@ Ignored for version 2.}
 
 \item{region}{Either "global" (default) or "africa". The Africa domain is
 available for monthly requests only.}
+
+\item{access}{File access mode: "download" (default) downloads and caches
+complete native files before terra reads them; "remote" streams through
+GDAL /vsicurl/ without using the cache.}
+
+\item{cache_dir}{Persistent CHIRPS cache directory, defaulting to a chirps
+subdirectory of tools::R_user_dir("PATHtools", "cache").}
+
+\item{timeout}{Positive per-attempt HTTP timeout in seconds (default 120).
+Connection establishment is limited to the smaller of 10 seconds and timeout.}
+
+\item{retries}{Number of additional download attempts (0 to 10; default 3).
+Transient HTTP/transport errors, incomplete files and unreadable rasters
+use exponential backoff with jitter. Permanent HTTP errors fail immediately.}
 }
 \value{
 A tibble with one summary per polygon and date (or month), or a
@@ -80,13 +98,24 @@ not an average rainfall depth. NoData values (-9999) are excluded.
 Latest final months may not yet be published. Missing files produce an error;
 months are never silently skipped or substituted with another version.
 See \url{https://www.chc.ucsb.edu/data/chirps3}.
+
+The default access = "download" uses a persistent file cache. Each native
+raster is downloaded with bounded HTTP timeouts and retries, checked for
+completeness and readability, and atomically finalized before use. Cached
+files are validated and reused without HTTP requests. Interrupted files are
+restarted on the next call; completed months are retained. Cache keys separate
+product versions, intervals, regions and relevant daily methods. Version 2's
+compressed Africa TIFFs remain compressed in the cache and are read locally.
+Use access = "remote" for the previous GDAL /vsicurl/ behavior; timeout and
+retries apply only to downloads. See \code{\link[=daily_rainfall]{daily_rainfall()}} for retry details.
 }
 \examples{
 \dontrun{
 monthly <- rainfall(c("2022-01-01", "2024-12-31"), shp,
                     interval = "monthly", region = "africa", fun = "mean")
 africa <- rainfall(c("2022-01-01", "2022-01-31"), interval = "monthly",
-                   region = "africa", output_raster = TRUE)
+                   region = "africa", output_raster = TRUE,
+                   cache_dir = "~/rainfall-cache")
 terra::writeRaster(africa, "africa-2022-01.tif", overwrite = FALSE)
 }
 }
