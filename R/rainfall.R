@@ -52,15 +52,22 @@ daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean"
   seqdate <- seq.Date(dates[1], dates[2], by = "day")
   u1 <- .chirps_daily_paths(seqdate, version, daily_method)
 
-  # Convert sf shapefile to SpatVector (faster for terra::crop and extract)
-  v <- terra::vect(shapefile)
+  .rainfall_extract(u1, seqdate, shapefile, output_raster, fun, long, verbose,
+                    pop_weight, population_raster)
+}
 
-  # Download and crop rasters
-  message("Downloading files...")
-  r <- terra::rast(u1)
-
-  message("Cropping...")
-  r <- terra::crop(r, v, mask = T)
+.rainfall_extract <- function(paths, seqdate, shapefile, output_raster, fun, long,
+                              verbose, pop_weight, population_raster) {
+  if (is.null(shapefile) && !output_raster) {
+    stop("'shapefile' is required for polygon summaries.")
+  }
+  if (verbose) message("Opening rainfall rasters...")
+  r <- terra::rast(paths)
+  if (!is.null(shapefile)) {
+    v <- terra::project(terra::vect(shapefile), terra::crs(r))
+    if (verbose) message("Cropping...")
+    r <- terra::crop(r, v, mask = TRUE)
+  }
 
   # Set -9999 to NA
   r <- terra::subst(r, -9999, NA)
@@ -73,13 +80,15 @@ daily_rainfall <- function(dates, shapefile, output_raster = FALSE, fun = "mean"
     return(r)
   } else {
     # Extract areal values
-    message("Extracting areal summaries...")
+    if (verbose) message("Extracting areal summaries...")
     # vv <- terra::extract(r, v, fun = fun)[,-1]
     if(pop_weight == TRUE) {
-      message("Weighting by population...")
+      if (verbose) message("Weighting by population...")
       pr <- if (is.null(population_raster)) .worldpop_raster() else population_raster
       if (!inherits(pr, "SpatRaster")) pr <- terra::rast(pr)
-      pr <- terra::resample(terra::crop(pr, v, mask = T), r)
+      pv <- terra::project(terra::vect(shapefile), terra::crs(pr))
+      pr <- terra::crop(pr, pv, mask = TRUE)
+      pr <- if (terra::same.crs(pr, r)) terra::resample(pr, r) else terra::project(pr, r)
 
       vv <- .polygon_summary(r, shapefile, paste("weighted", fun, sep = "_"), weights = pr)
 
