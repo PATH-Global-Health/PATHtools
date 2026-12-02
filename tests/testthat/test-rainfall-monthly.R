@@ -98,10 +98,13 @@ test_that("optional monthly endpoint smoke test has a hard timeout", {
     'library(PATHtools)', 'options(timeout = 15)',
     'Sys.setenv(GDAL_HTTP_TIMEOUT = "15", GDAL_HTTP_MAX_RETRY = "0")',
     's <- sf::st_as_sf(sf::st_as_sfc(sf::st_bbox(c(xmin = 30, ymin = -1, xmax = 30.1, ymax = -0.9), crs = sf::st_crs(4326))))',
+    'cache <- tempfile("chirps-live-cache-")',
     'for (version in c("3", "2")) for (region in c("africa", "global")) {',
-    'r <- rainfall(c("2022-01-01", "2022-01-31"), s, interval = "monthly", region = region, version = version, output_raster = TRUE, verbose = FALSE)',
+    'r <- rainfall(c("2022-01-01", "2022-01-31"), s, interval = "monthly", region = region, version = version, output_raster = TRUE, verbose = FALSE, cache_dir = cache, timeout = 10, retries = 0)',
     'stopifnot(terra::nlyr(r) == 1L, isTRUE(all.equal(terra::res(r), c(0.05, 0.05), tolerance = 1e-6)), any(is.finite(terra::values(r))))',
-    'cat("Verified CHIRPS", version, region, "monthly raster\\n")',
+    'cached <- rainfall(c("2022-01-01", "2022-01-31"), s, interval = "monthly", region = region, version = version, output_raster = TRUE, verbose = FALSE, cache_dir = cache, timeout = 10, retries = 0)',
+    'stopifnot(isTRUE(all.equal(terra::values(r), terra::values(cached))))',
+    'cat("Verified CHIRPS", version, region, "monthly download and reuse\\n")',
     '}'), script)
   log <- tempfile()
   status <- system2(file.path(R.home("bin"), "Rscript"), shQuote(script),
